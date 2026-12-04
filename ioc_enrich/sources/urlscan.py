@@ -1,4 +1,4 @@
-"""urlscan.io — historical sandboxed scans and related infrastructure."""
+"""urlscan.io — historical sandboxed scans and co-scanned infrastructure."""
 from __future__ import annotations
 import requests
 from ..config import get_key
@@ -37,12 +37,14 @@ def query(ioc: str, ioc_type: str) -> SourceResult:
 
     results = data.get("results", []) or []
     total = data.get("total", len(results))
-    r.raw = {"total": total}
     ind = normalize(ioc)
     r.link = f"https://urlscan.io/search/#{ind}"
     mal = sum(1 for x in results if (x.get("verdicts", {}) or {}).get("malicious"))
-    # count distinct related domains/ips seen across scans
-    domains = {x.get("page", {}).get("domain") for x in results if x.get("page")}
+    # Domains merely seen in the same scans are low-confidence: not proven related.
+    co_scanned = sorted(
+        {x.get("page", {}).get("domain") for x in results if x.get("page")} - {None, ""}
+    )
+    r.raw = {"total": total, "co_scanned_domains": co_scanned}
     if mal:
         r.verdict = Verdict.MALICIOUS
         r.score = min(0.5 + 0.1 * mal, 1.0)
@@ -52,7 +54,8 @@ def query(ioc: str, ioc_type: str) -> SourceResult:
     else:
         r.verdict = Verdict.UNKNOWN
     r.summary = (f"{total} historical scan(s); {mal} flagged malicious; "
-                 f"{len([d for d in domains if d])} related domain(s).")
-    for d in list(d for d in domains if d)[:8]:
-        r.tags.append(d)
+                 f"{len(co_scanned)} co-scanned domain(s) "
+                 f"(low-confidence — seen in the same scans, not proven related).")
+    # Co-scanned domains stay in raw (labeled), NOT in tags, so the aggregator
+    # never treats them as confirmed related infrastructure.
     return r

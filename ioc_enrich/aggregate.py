@@ -4,6 +4,8 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
 from .sources.base import SourceResult, Verdict
+from .ioctypes import IPV4
+from .cdn import cdn_provider
 
 # How much each source's score counts toward the aggregate.
 WEIGHTS = {
@@ -19,6 +21,10 @@ WEIGHTS = {
     "crtsh": 0.0,       # pure pivot/context, no verdict weight
 }
 
+# On a shared-CDN IP, only these blocklist sources are trusted to score it;
+# everything else describes shared infrastructure, not the site.
+AUTHORITATIVE = {"virustotal", "abuseipdb", "abusech"}
+
 
 @dataclass
 class Assessment:
@@ -29,9 +35,11 @@ class Assessment:
     sources: list[SourceResult] = field(default_factory=list)
     tags: list[str] = field(default_factory=list)
     generated: str = ""
-    # Typed threat pivots (malware / actor / attack / cve); kept last so
-    # positional construction stays compatible.
+    # Typed threat pivots (malware / actor / attack / cve).
     pivots: dict[str, list[str]] = field(default_factory=dict)
+    # Kept last so positional construction stays compatible.
+    cleaned_ioc: str = ""   # for URLs: the tracking-stripped URL actually queried
+    hosting: str = ""       # e.g. "shared-cdn:Cloudflare" — infra not attributable
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -41,6 +49,8 @@ class Assessment:
             "risk_score": self.risk_score,
             "tags": self.tags,
             "pivots": self.pivots,
+            "cleaned_ioc": self.cleaned_ioc,
+            "hosting": self.hosting,
             "generated": self.generated,
             "sources": [s.to_dict() for s in self.sources],
         }
@@ -52,6 +62,11 @@ def assess(ioc: str, ioc_type: str, results: list[SourceResult]) -> Assessment:
     tags: list[str] = []
     pivots: dict[str, list[str]] = {}
     malicious_hits = 0
+
+    # A shared-CDN IP is not attributable: only authoritative sources score it.
+    cdn = cdn_provider(results) if ioc_type == IPV4 else None
+    authoritative_only = bool(cdn)
+
     for res in results:
         for t in res.tags:
             if t and t not in tags:
@@ -63,15 +78,17 @@ def assess(ioc: str, ioc_type: str, results: list[SourceResult]) -> Assessment:
                     bucket.append(v)
         if res.verdict in (Verdict.ERROR,):
             continue
+        if authoritative_only and res.source not in AUTHORITATIVE:
+            continue  # context source on shared CDN -> excluded from the score
         if res.verdict == Verdict.MALICIOUS:
             malicious_hits += 1
         w = WEIGHTS.get(res.source, 0.5)
         if res.verdict in (Verdict.MALICIOUS, Verdict.SUSPICIOUS, Verdict.BENIGN):
             num += res.score * w
             den += w
+
     score01 = (num / den) if den else 0.0
     risk = round(score01 * 100)
-    # Two or more sources calling it malicious floors the verdict at malicious.
     if malicious_hits >= 2 or risk >= 70:
         verdict = Verdict.MALICIOUS
     elif risk >= 35 or malicious_hits == 1:
@@ -80,8 +97,17 @@ def assess(ioc: str, ioc_type: str, results: list[SourceResult]) -> Assessment:
         verdict = Verdict.UNKNOWN
     else:
         verdict = Verdict.BENIGN
-    return Assessment(
+
+    if cdn:
+        cdn_tag = f"shared-cdn:{cdn}"
+        if cdn_tag not in tags:
+            tags.insert(0, cdn_tag)
+
+    a = Assessment(
         ioc=ioc, ioc_type=ioc_type, verdict=verdict, risk_score=risk,
         sources=results, tags=tags, pivots=pivots,
         generated=datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
     )
+    if cdn:
+        a.hosting = f"shared-cdn:{cdn}"
+    return a
