@@ -40,6 +40,7 @@ def _detection_items(assessments) -> list[dict]:
             "context": context,
             "tags": a.tags,
             "links": [s.link for s in a.sources if s.link],
+            "verdict": a.verdict.value,
         })
     return items
 

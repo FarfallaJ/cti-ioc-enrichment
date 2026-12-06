@@ -25,3 +25,50 @@ def test_all_sigma_valid_yaml():
     for s in rs.sigma:
         d = yaml.safe_load(s)
         assert {"title", "id", "detection", "logsource"} <= set(d)
+
+
+def test_benign_verdict_suppresses_all_rules():
+    rs = generate_rules([{"ioc": "backmarket.com", "verdict": "benign"}])
+    assert rs.sigma == [] and rs.suricata == [] and rs.yara == []
+
+
+def test_benign_hash_suppressed_too():
+    rs = generate_rules([{"ioc": "44d88612fea8a8f36de82e1278abb02f",
+                          "verdict": "benign"}])
+    assert rs.sigma == [] and rs.yara == [] and rs.suricata == []
+
+
+def test_suspicious_downlevels_and_relabels():
+    rs = generate_rules([{"ioc": "8.8.8.8", "verdict": "suspicious"}])
+    d = yaml.safe_load(rs.sigma[0])
+    assert d["level"] == "medium"
+    assert "Suspicious" in d["title"] and "Malicious" not in d["title"]
+    assert "Suspicious" in rs.suricata[0]
+    assert "classtype:trojan-activity" in rs.suricata[0]
+
+
+def test_unknown_is_low_and_misc_activity():
+    rs = generate_rules([{"ioc": "evil.test", "verdict": "unknown"}])
+    d = yaml.safe_load(rs.sigma[0])
+    assert d["level"] == "low"
+    assert "Suspected" in d["title"]
+    assert "classtype:misc-activity" in rs.suricata[0]
+
+
+def test_malicious_default_unchanged():
+    # no verdict passed -> defaults to malicious, level high, trojan-activity
+    rs = generate_rules([{"ioc": "193.36.119.48"}])
+    d = yaml.safe_load(rs.sigma[0])
+    assert d["level"] == "high" and "Malicious" in d["title"]
+    assert "classtype:trojan-activity" in rs.suricata[0]
+
+
+def test_mixed_batch_keeps_sid_contiguous_after_benign_skip():
+    rs = generate_rules([
+        {"ioc": "1.2.3.4", "verdict": "benign"},      # suppressed
+        {"ioc": "5.6.7.8", "verdict": "malicious"},   # sid 1000000
+        {"ioc": "9.10.11.12", "verdict": "suspicious"},  # sid 1000001
+    ])
+    assert len(rs.suricata) == 2
+    assert "sid:1000000" in rs.suricata[0]
+    assert "sid:1000001" in rs.suricata[1]

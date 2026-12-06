@@ -25,7 +25,10 @@ def generate_rules(iocs: list[dict], author: str = "FarfallaJ") -> RuleSet:
         ctx = item.get("context", "")
         links = item.get("links", [])
         tags = item.get("tags", [])
-        s = sigma.rule_for(ioc, t, author, ctx, links, tags)
+        verdict = (item.get("verdict") or "malicious").lower()
+        if verdict == "benign":
+            continue  # don't emit detections for indicators assessed clean
+        s = sigma.rule_for(ioc, t, author, ctx, links, tags, verdict)
         if s:
             rs.sigma.append(s)
         if t in FILE:
@@ -33,7 +36,7 @@ def generate_rules(iocs: list[dict], author: str = "FarfallaJ") -> RuleSet:
             if y:
                 rs.yara.append(y)
         if t in NETWORK:
-            r = suricata.rule_for(ioc, t, sid, ctx, links)
+            r = suricata.rule_for(ioc, t, sid, ctx, links, verdict)
             if r:
                 rs.suricata.append(r)
                 sid += 1
