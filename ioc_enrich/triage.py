@@ -18,6 +18,7 @@ from typing import Optional
 from .bulk import enrich_bulk
 from .agent.orchestrate import brief_from_assessments, to_prompt_pack
 from .detect.generate import generate_rules
+from .attack import ttp_table, navigator_layer
 from .export import to_stix_bundle, to_misp_event
 
 _VERDICTS = ("malicious", "suspicious", "benign", "unknown", "error")
@@ -75,6 +76,19 @@ def triage(iocs: list[str], sources: Optional[list[str]] = None,
             "suricata": rules.suricata,
         },
         "stix": to_stix_bundle(assessments, tlp=tlp),
+    }
+    tech_ids: list[str] = []
+    for a in assessments:
+        for t in (a.pivots or {}).get("attack", []):
+            if t and t not in tech_ids:
+                tech_ids.append(t)
+        for t in a.tags:
+            tu = t.upper()
+            if tu.startswith("T") and len(t) > 1 and t[1:2].isdigit() and t not in tech_ids:
+                tech_ids.append(t)
+    product["attack"] = {
+        "techniques": ttp_table(tech_ids),
+        "navigator_layer": navigator_layer(tech_ids, name=title or "Station ATT&CK layer"),
     }
     if include_misp:
         product["misp"] = to_misp_event(assessments, info=title, tlp=tlp)

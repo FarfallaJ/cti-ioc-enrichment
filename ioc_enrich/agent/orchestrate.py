@@ -237,11 +237,19 @@ def _deterministic_brief(title: str, assessments: list[Assessment],
         L.append("Pivots surfaced by enrichment (treat as leads, verify independently): "
                  + ", ".join(f"`{t}`" for t in untyped))
         L.append("")
-    if piv_attack or piv_cve:
-        L.append("## MITRE ATT&CK / CVE References")
+    if piv_attack:
+        from ..attack import ttp_table
+        L.append("## MITRE ATT&CK Techniques")
         L.append("")
-        refs = sorted(piv_attack) + sorted({c.upper() for c in piv_cve})
-        L.append(" ".join(f"`{t}`" for t in refs))
+        L.append("| Tactic | Technique | Name |")
+        L.append("|---|---|---|")
+        for r in ttp_table(piv_attack):
+            L.append(f"| {r['tactic']} | `{r['technique_id']}` | {r['name']} |")
+        L.append("")
+    if piv_cve:
+        L.append("## CVE References")
+        L.append("")
+        L.append(" ".join(f"`{c}`" for c in sorted({c.upper() for c in piv_cve})))
         L.append("")
     if ports:
         L.append("## Exposed Services (Shodan)")
