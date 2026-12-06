@@ -1,6 +1,7 @@
 """Adapter parsing/verdict tests with mocked HTTP (no network, no real keys)."""
 from ioc_enrich.sources import virustotal, abusech, internetdb, rdap, crtsh, urlscan, otx
 from ioc_enrich.sources.base import Verdict
+from datetime import datetime, timezone, timedelta
 
 
 class FakeResp:
@@ -80,9 +81,12 @@ def test_otx_pivots(monkeypatch):
 
 
 def test_rdap_new_domain(monkeypatch):
+    # Use a date a few days ago so the <=30-day "newly registered" check can't
+    # rot as the calendar advances (previously hardcoded, which aged out).
+    recent = (datetime.now(timezone.utc) - timedelta(days=5)).strftime("%Y-%m-%dT00:00:00Z")
     monkeypatch.setattr(rdap.requests, "get", lambda u, **k: FakeResp(
         {"ldhName": "evil.test", "events": [
-            {"eventAction": "registration", "eventDate": "2026-11-05T00:00:00Z"}]}))
+            {"eventAction": "registration", "eventDate": recent}]}))
     r = rdap.query("evil.test", "domain")
     assert r.verdict == Verdict.SUSPICIOUS
     assert "newly-registered-domain" in r.tags

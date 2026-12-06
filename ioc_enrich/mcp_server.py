@@ -146,6 +146,14 @@ def build_server():
         return _enrich_ioc(ioc, sources)
 
     @mcp.tool()
+    def explain_tracking(url: str) -> dict:
+        """Explain the ad/click tracking parameters on a URL: return the cleaned URL
+        and, for each stripped parameter (utm_*, gclid, gbraid, fbclid, mc_eid, ...),
+        what it is and which ad network / platform it reports to."""
+        from .urlclean import explain
+        return explain(url)
+
+    @mcp.tool()
     def enrich_batch(iocs: list[str], sources: list[str] | None = None,
                      workers: int = 4) -> list[dict]:
         """Enrich many indicators in one call. Returns one assessment per input,
