@@ -6,6 +6,7 @@ from typing import Any
 from .sources.base import SourceResult, Verdict
 from .ioctypes import IPV4
 from .cdn import cdn_provider
+from .hosting import hosting_provider
 
 # How much each source's score counts toward the aggregate.
 WEIGHTS = {
@@ -66,6 +67,8 @@ def assess(ioc: str, ioc_type: str, results: list[SourceResult]) -> Assessment:
     # A shared-CDN IP is not attributable: only authoritative sources score it.
     cdn = cdn_provider(results) if ioc_type == IPV4 else None
     authoritative_only = bool(cdn)
+    # Shared/parking vs bulletproof hosting (only when it's not a CDN).
+    hosting_class = hosting_provider(results) if (ioc_type == IPV4 and not cdn) else None
 
     for res in results:
         for t in res.tags:
@@ -102,6 +105,10 @@ def assess(ioc: str, ioc_type: str, results: list[SourceResult]) -> Assessment:
         cdn_tag = f"shared-cdn:{cdn}"
         if cdn_tag not in tags:
             tags.insert(0, cdn_tag)
+    elif hosting_class:
+        htag = f"{hosting_class[0]}:{hosting_class[1]}"
+        if htag not in tags:
+            tags.insert(0, htag)
 
     a = Assessment(
         ioc=ioc, ioc_type=ioc_type, verdict=verdict, risk_score=risk,
@@ -110,4 +117,6 @@ def assess(ioc: str, ioc_type: str, results: list[SourceResult]) -> Assessment:
     )
     if cdn:
         a.hosting = f"shared-cdn:{cdn}"
+    elif hosting_class:
+        a.hosting = f"{hosting_class[0]}:{hosting_class[1]}"
     return a
