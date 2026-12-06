@@ -66,3 +66,36 @@ def test_llm_provider_autodetect(monkeypatch):
     assert llm.active_provider() == "anthropic"      # precedence
     monkeypatch.setenv("LLM_PROVIDER", "openai")
     assert llm.active_provider() == "openai"          # forced override
+
+
+def test_confidence_from_source_agreement():
+    from ioc_enrich.agent.orchestrate import _confidence
+
+    def mk(n):
+        srcs = [SourceResult(f"s{i}", "1.2.3.4", "ipv4", Verdict.MALICIOUS, 0.9, "x")
+                for i in range(n)]
+        return Assessment("1.2.3.4", "ipv4", Verdict.MALICIOUS, 80, srcs, [], "now")
+
+    assert _confidence(mk(1)) == "Low"
+    assert _confidence(mk(2)) == "Moderate"
+    assert _confidence(mk(3)) == "High"
+
+
+def test_brief_has_analyst_skeleton():
+    from ioc_enrich.agent.orchestrate import _deterministic_brief
+    a_ip = Assessment("9.9.9.9", "ipv4", Verdict.MALICIOUS, 80,
+                      [SourceResult("vt", "9.9.9.9", "ipv4", Verdict.MALICIOUS, 0.9, "bad")],
+                      ["port:443", "shared-cdn:Cloudflare"], "now")
+    a_hash = Assessment("44d88612fea8a8f36de82e1278abb02f", "md5", Verdict.SUSPICIOUS,
+                        40, [], [], "now")
+    md = _deterministic_brief("Test Brief", [a_ip, a_hash])
+    # new analyst sections
+    assert "## BLUF" in md and "## Key Findings" in md
+    assert "Overall analytic confidence" in md
+    assert "Pyramid of Pain" in md
+    assert "## About This Brief" in md and "TLP:AMBER" in md and "### Changelog" in md
+    assert "Intelligence requirement" in md          # PIR table
+    # Pyramid of Pain ordering: the hash row precedes the IP row
+    assert md.index("44d88612fea8a8f36de82e1278abb02f") < md.index("9.9.9.9")
+    # hosting/attributability surfaced from the shared-cdn tag
+    assert "Hosting & Attributability" in md and "shared-cdn:Cloudflare" in md

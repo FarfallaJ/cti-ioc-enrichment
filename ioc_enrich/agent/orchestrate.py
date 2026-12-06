@@ -12,6 +12,15 @@ from .llm import synthesize
 _EMOJI = {"malicious": "🔴", "suspicious": "🟠", "benign": "🟢",
           "unknown": "⚪", "error": "⚠️"}
 
+# Pyramid of Pain order for the IOC table (hashes are cheapest to change -> first).
+_PYRAMID = {"md5": 0, "sha1": 0, "sha256": 0, "ipv4": 1, "domain": 2, "url": 3}
+
+_HOST_LABEL = {
+    "shared-cdn": "fronted by a CDN — origin hidden, not attributable",
+    "shared-hosting": "shared / parking host — co-tenancy is a lead, not proof",
+    "bulletproof": "bulletproof / abuse-tolerant host — co-tenancy is a real signal",
+}
+
 
 @dataclass
 class Brief:
@@ -26,10 +35,44 @@ class Brief:
         return self.narrative if self.used_llm else self.deterministic
 
 
-def _deterministic_brief(title: str, assessments: list[Assessment]) -> str:
+def _confidence(a: Assessment) -> str:
+    """ICD-203 confidence from how many sources concur with the aggregate verdict."""
+    agree = [s for s in a.sources
+             if s.verdict.value in ("malicious", "suspicious", "benign")
+             and s.verdict == a.verdict]
+    n = len(agree)
+    return "High" if n >= 3 else "Moderate" if n == 2 else "Low"
+
+
+def _overall_confidence(assessments: list[Assessment]) -> str:
+    drivers = [a for a in assessments
+               if a.verdict.value in ("malicious", "suspicious")] or list(assessments)
+    rank = {"High": 3, "Moderate": 2, "Low": 1}
+    best = max((rank[_confidence(a)] for a in drivers), default=1)
+    return {3: "High", 2: "Moderate", 1: "Low"}[best]
+
+
+def _hosting_notes(assessments: list[Assessment]) -> list[tuple[str, str, str]]:
+    out = []
+    for a in assessments:
+        for t in a.tags:
+            for pre in ("bulletproof:", "shared-cdn:", "shared-hosting:"):
+                if t.startswith(pre):
+                    out.append((a.ioc, pre[:-1], t.split(":", 1)[1]))
+                    break
+    return out
+
+
+def _deterministic_brief(title: str, assessments: list[Assessment],
+                         tlp: str = "AMBER", author: str = "FarfallaJ",
+                         version: str = "1.0") -> str:
     worst = max((a.risk_score for a in assessments), default=0)
     mal = [a for a in assessments if a.verdict == Verdict.MALICIOUS]
     susp = [a for a in assessments if a.verdict == Verdict.SUSPICIOUS]
+    overall_conf = _overall_confidence(assessments)
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
     # Typed pivots (preferred), merged across all indicators.
     def _merge(key: str) -> list[str]:
         out: list[str] = []
@@ -65,16 +108,25 @@ def _deterministic_brief(title: str, assessments: list[Assessment]) -> str:
                 tu = t.upper()
                 if (t.startswith("port:") or tu.startswith("CVE")
                         or (tu.startswith("T") and t[1:2].isdigit())
+                        or t.startswith(("shared-cdn:", "shared-hosting:", "bulletproof:"))
                         or t in _noise):
                     continue
                 if t not in untyped:
                     untyped.append(t)
+    hosting = _hosting_notes(assessments)
+
+    def _ports_sorted(n=None):
+        p = sorted(ports, key=lambda x: int(x) if x.isdigit() else 0)
+        return p[:n] if n else p
+
     L = []
     L.append(f"# {title}")
     L.append("")
-    L.append(f"*Generated {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')} "
-             f"· {len(assessments)} indicator(s) · peak risk {worst}/100*")
+    L.append(f"*Generated {now} · {len(assessments)} indicator(s) · peak risk "
+             f"{worst}/100 · TLP:{tlp}*")
     L.append("")
+
+    # ---- BLUF (kept) + overall confidence (ICD-203) ----
     L.append("## BLUF")
     if mal:
         L.append(f"Of {len(assessments)} indicator(s) assessed, **{len(mal)} are "
@@ -89,23 +141,84 @@ def _deterministic_brief(title: str, assessments: list[Assessment]) -> str:
         L.append("No indicators reached suspicious or malicious thresholds across "
                  "the configured sources. Treat as informational.")
     L.append("")
-    L.append("## Indicator Verdicts")
+    L.append(f"Overall analytic confidence: **{overall_conf}** (ICD-203; reflects "
+             "source concurrence). Likelihood: *n/a (observed)* — these are "
+             "retrospective verdicts, not forecasts.")
     L.append("")
-    L.append("| Indicator | Type | Verdict | Risk |")
-    L.append("|---|---|---|---|")
-    for a in assessments:
-        L.append(f"| `{a.ioc}` | {a.ioc_type} | {_EMOJI[a.verdict.value]} "
-                 f"{a.verdict.value} | {a.risk_score}/100 |")
-    L.append("")
+
+    # ---- Key Findings: PIR-driven decision table ----
     L.append("## Key Findings")
     L.append("")
+    L.append("| Intelligence requirement | Finding | Confidence |")
+    L.append("|---|---|---|")
+    if mal:
+        f1 = f"Yes — {len(mal)} malicious, {len(susp)} suspicious of {len(assessments)}"
+    elif susp:
+        f1 = f"No malicious; {len(susp)} suspicious of {len(assessments)}"
+    else:
+        f1 = f"No — none reached suspicious/malicious ({len(assessments)} assessed)"
+    L.append(f"| Is any indicator malicious? | {f1} | {overall_conf} |")
+    if hosting:
+        cats = {c for _, c, _ in hosting}
+        if "bulletproof" in cats:
+            f2, c2 = "On bulletproof / abuse-tolerant hosting — co-tenancy is a real signal", "Moderate"
+        elif "shared-cdn" in cats:
+            f2, c2 = "Fronted by a CDN — origin hidden, not attributable", "High"
+        else:
+            f2, c2 = "On shared / parking hosting — co-tenants are leads only", "Moderate"
+    else:
+        f2, c2 = "No shared-infra markers; hosting unclassified", "Low"
+    L.append(f"| Is the infrastructure attributable? | {f2} | {c2} |")
+    if ports:
+        f3 = f"{len(ports)} exposed service(s): {', '.join(_ports_sorted(6))}"
+        c3 = "High"
+    else:
+        f3, c3 = "No exposed services observed", "Moderate"
+    L.append(f"| What is the exposure? | {f3} | {c3} |")
+    if mal:
+        f4 = "Block malicious indicators; hunt logs for contact"
+    elif susp:
+        f4 = "Watchlist and corroborate before blocking"
+    else:
+        f4 = "No action; retain for reference"
+    L.append(f"| What response is warranted? | {f4} | {overall_conf} |")
+    L.append("")
+
+    # ---- Indicator verdicts (Pyramid of Pain order + confidence) ----
+    L.append("## Indicator Verdicts")
+    L.append("")
+    L.append("*Ordered by the Pyramid of Pain — hash values first, then IPs, "
+             "domains, URLs.*")
+    L.append("")
+    L.append("| Indicator | Type | Verdict | Risk | Confidence |")
+    L.append("|---|---|---|---|---|")
+    for a in sorted(assessments, key=lambda x: (_PYRAMID.get(x.ioc_type, 9), x.ioc)):
+        L.append(f"| `{a.ioc}` | {a.ioc_type} | {_EMOJI[a.verdict.value]} "
+                 f"{a.verdict.value} | {a.risk_score}/100 | {_confidence(a)} |")
+    L.append("")
+
+    # ---- Notable source findings ----
+    L.append("## Notable Source Findings")
+    L.append("")
+    any_adverse = False
     for a in assessments:
         for s in a.sources:
             if s.verdict.value in ("malicious", "suspicious") and s.summary:
                 L.append(f"- **`{a.ioc}`** — {s.summary} *(source: {s.source})*")
-    if not any(a.verdict.value in ("malicious", "suspicious") for a in assessments):
+                any_adverse = True
+    if not any_adverse:
         L.append("- No adverse findings from the configured sources.")
     L.append("")
+
+    # ---- Hosting & attributability ----
+    if hosting:
+        L.append("## Hosting & Attributability")
+        L.append("")
+        for ioc, cat, name in hosting:
+            L.append(f"- `{ioc}` — **{cat}:{name}** — {_HOST_LABEL.get(cat, '')}")
+        L.append("")
+
+    # ---- Attribution / malware / ATT&CK (kept) ----
     if piv_actor:
         L.append("## Attribution")
         L.append("")
@@ -133,8 +246,10 @@ def _deterministic_brief(title: str, assessments: list[Assessment]) -> str:
     if ports:
         L.append("## Exposed Services (Shodan)")
         L.append("")
-        L.append("Open ports observed: " + ", ".join(f"`{p}`" for p in sorted(ports, key=lambda x: int(x) if x.isdigit() else 0)))
+        L.append("Open ports observed: " + ", ".join(f"`{p}`" for p in _ports_sorted()))
         L.append("")
+
+    # ---- Recommended actions (kept) ----
     L.append("## Recommended Actions")
     L.append("")
     if mal:
@@ -147,12 +262,33 @@ def _deterministic_brief(title: str, assessments: list[Assessment]) -> str:
     else:
         L.append("1. No action required; retain for reference.")
     L.append("")
+
+    # ---- Reference links ----
     L.append("## Reference Links")
     L.append("")
     for a in assessments:
         for s in a.sources:
             if s.link:
                 L.append(f"- `{a.ioc}` / {s.source}: {s.link}")
+    L.append("")
+
+    # ---- About + changelog (TLP, author, version, confidence basis) ----
+    L.append("## About This Brief")
+    L.append("")
+    L.append(f"- **TLP:** {tlp}")
+    L.append(f"- **Author:** {author}")
+    L.append(f"- **Version:** {version}")
+    L.append(f"- **Generated:** {now}")
+    L.append("- **Confidence basis:** weighted multi-source aggregation. Confidence "
+             "reflects source concurrence (High = 3+ sources agree, Moderate = 2, "
+             "Low = 1 or conflicting) and is stated separately from likelihood per "
+             "ICD-203; retrospective verdicts carry likelihood \"n/a (observed).\"")
+    L.append("")
+    L.append("### Changelog")
+    L.append("")
+    L.append("| Version | Date | Change |")
+    L.append("|---|---|---|")
+    L.append(f"| {version} | {today} | Initial automated brief |")
     L.append("")
     L.append("---")
     L.append("*Automated first-pass intelligence product. Verdicts are weighted "
