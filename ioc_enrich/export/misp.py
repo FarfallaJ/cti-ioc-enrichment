@@ -5,6 +5,7 @@ the UI. MISP is tag-tolerant, so malware/adversary names and ATT&CK techniques
 are carried as event Tags without needing to be typed into SDOs.
 """
 from __future__ import annotations
+from ..tlp import normalize as _tlp_norm
 import re
 from datetime import datetime, timezone
 
@@ -46,7 +47,7 @@ def to_misp_event(assessments: list[Assessment], info: str | None = None,
             seen.add(name)
             tags.append(name)
 
-    add_tag(f"tlp:{tlp.lower()}")
+    add_tag(f"tlp:{_tlp_norm(tlp)}")
 
     for a in assessments:
         spec = _ATTR.get(a.ioc_type)

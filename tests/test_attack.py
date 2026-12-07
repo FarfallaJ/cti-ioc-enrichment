@@ -32,3 +32,16 @@ def test_brief_renders_attack_table():
     assert "## MITRE ATT&CK Techniques" in md
     assert "| Tactic | Technique | Name |" in md
     assert "Phishing" in md and "Application Layer Protocol" in md
+
+
+def test_navigator_layer_targets_attack_v18():
+    from ioc_enrich.attack import navigator_layer, ATTACK_VERSION
+    lyr = navigator_layer(["T1071"])
+    assert ATTACK_VERSION == "18"
+    assert lyr["versions"]["attack"] == "18"
+
+
+def test_modern_cloud_technique_resolves():
+    from ioc_enrich.attack import lookup
+    name, tactic = lookup("T1651")
+    assert name == "Cloud Administration Command" and tactic == "Execution"

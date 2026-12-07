@@ -18,17 +18,11 @@ from datetime import datetime, timezone
 
 from ..aggregate import Assessment
 from ..ioctypes import IPV4, DOMAIN, URL, MD5, SHA1, SHA256
+from ..tlp import stix_marking, stix_marking_id
 
 # Fixed namespace -> deterministic, stable IDs (re-exporting an IOC is idempotent).
 _NS = uuid.UUID("a1d9f3c2-6b47-5e8a-9c21-1f0e7b5d4c33")
 
-# Canonical STIX 2.1 TLP marking-definition IDs.
-_TLP = {
-    "white": "marking-definition--613f2e26-407d-48c7-9eca-b8e91df99dc9",
-    "green": "marking-definition--34098fce-860f-48ae-8e50-ebd3cc5e41da",
-    "amber": "marking-definition--f88d31f6-486f-44da-b317-01333bde0b82",
-    "red":   "marking-definition--5e57c739-391a-4eb3-b6be-7d15ca92d5ed",
-}
 
 _INDICATOR_TYPES = {
     "malicious": ["malicious-activity"],
@@ -68,15 +62,11 @@ def _pattern(ioc: str, ioc_type: str) -> str | None:
 
 def to_stix_bundle(assessments: list[Assessment], tlp: str = "amber") -> dict:
     now = _ts()
-    tlp_id = _TLP.get(tlp.lower(), _TLP["amber"])
+    tlp_id = stix_marking_id(tlp)
     identity_id = _oid("identity", "cti-ioc-enrichment")
 
     objects: list[dict] = [
-        {
-            "type": "marking-definition", "spec_version": "2.1", "id": tlp_id,
-            "created": "2017-01-20T00:00:00.000Z", "definition_type": "tlp",
-            "name": f"TLP:{tlp.upper()}", "definition": {"tlp": tlp.lower()},
-        },
+        stix_marking(tlp),
         {
             "type": "identity", "spec_version": "2.1", "id": identity_id,
             "created": now, "modified": now,

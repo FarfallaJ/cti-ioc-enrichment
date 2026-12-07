@@ -6,6 +6,8 @@ from datetime import datetime, timezone
 from ..engine import enrich
 from ..aggregate import Assessment
 from ..sources.base import Verdict
+from ..admiralty import grading_table
+from ..tlp import label as _tlp_label
 from .prompt import build_prompt
 from .llm import synthesize
 
@@ -70,6 +72,8 @@ def _deterministic_brief(title: str, assessments: list[Assessment],
     mal = [a for a in assessments if a.verdict == Verdict.MALICIOUS]
     susp = [a for a in assessments if a.verdict == Verdict.SUSPICIOUS]
     overall_conf = _overall_confidence(assessments)
+    tlp_full = _tlp_label(tlp)        # e.g. TLP:AMBER+STRICT
+    tlp_short = tlp_full.split(":", 1)[1]
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
@@ -123,7 +127,7 @@ def _deterministic_brief(title: str, assessments: list[Assessment],
     L.append(f"# {title}")
     L.append("")
     L.append(f"*Generated {now} · {len(assessments)} indicator(s) · peak risk "
-             f"{worst}/100 · TLP:{tlp}*")
+             f"{worst}/100 · {tlp_full}*")
     L.append("")
 
     # ---- BLUF (kept) + overall confidence (ICD-203) ----
@@ -210,6 +214,22 @@ def _deterministic_brief(title: str, assessments: list[Assessment],
         L.append("- No adverse findings from the configured sources.")
     L.append("")
 
+    # ---- Source reliability (Admiralty / STANAG 2511) ----
+    grades = grading_table(assessments)
+    if grades:
+        L.append("## Source Reliability (Admiralty)")
+        L.append("")
+        L.append("*NATO STANAG 2511 grading \u2014 source reliability (A\u2013F) and "
+                 "information credibility (1\u20136), stated separately from the "
+                 "analytic confidence above.*")
+        L.append("")
+        L.append("| Source | Rating | Reliability | Credibility |")
+        L.append("|---|---|---|---|")
+        for g in grades:
+            L.append(f"| {g['source']} | **{g['rating']}** | {g['reliability']} "
+                     f"| {g['credibility']} |")
+        L.append("")
+
     # ---- Hosting & attributability ----
     if hosting:
         L.append("## Hosting & Attributability")
@@ -283,7 +303,7 @@ def _deterministic_brief(title: str, assessments: list[Assessment],
     # ---- About + changelog (TLP, author, version, confidence basis) ----
     L.append("## About This Brief")
     L.append("")
-    L.append(f"- **TLP:** {tlp}")
+    L.append(f"- **TLP:** {tlp_short}")
     L.append(f"- **Author:** {author}")
     L.append(f"- **Version:** {version}")
     L.append(f"- **Generated:** {now}")
@@ -291,6 +311,9 @@ def _deterministic_brief(title: str, assessments: list[Assessment],
              "reflects source concurrence (High = 3+ sources agree, Moderate = 2, "
              "Low = 1 or conflicting) and is stated separately from likelihood per "
              "ICD-203; retrospective verdicts carry likelihood \"n/a (observed).\"")
+    L.append("- **Source grading:** each feed is rated per the Admiralty code "
+             "(NATO STANAG 2511) \u2014 reliability A\u2013F, credibility 1\u20136 \u2014 "
+             "kept distinct from analytic confidence.")
     L.append("")
     L.append("### Changelog")
     L.append("")

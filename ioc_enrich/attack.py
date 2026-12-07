@@ -9,6 +9,11 @@ from __future__ import annotations
 import json
 import os
 
+# ATT&CK content version this mapping targets (MITRE ATT&CK v18, Oct 2025).
+ATTACK_VERSION = "18"
+NAVIGATOR_VERSION = "5.1.0"
+LAYER_VERSION = "4.5"
+
 # kill-chain tactic order for sorting a TTP table
 TACTIC_ORDER = [
     "Reconnaissance", "Resource Development", "Initial Access", "Execution",
@@ -130,6 +135,17 @@ TECHNIQUES: dict[str, tuple[str, str]] = {
     "T1485": ("Data Destruction", "Impact"),
     "T1491": ("Defacement", "Impact"),
     "T1565": ("Data Manipulation", "Impact"),
+    # Modern infrastructure (cloud / container / CI-CD / virtualization) — emphasized in ATT&CK v17-v18
+    "T1651": ("Cloud Administration Command", "Execution"),
+    "T1648": ("Serverless Execution", "Execution"),
+    "T1609": ("Container Administration Command", "Execution"),
+    "T1610": ("Deploy Container", "Defense Evasion"),
+    "T1613": ("Container and Resource Discovery", "Discovery"),
+    "T1619": ("Cloud Storage Object Discovery", "Discovery"),
+    "T1538": ("Cloud Service Dashboard", "Discovery"),
+    "T1526": ("Cloud Service Discovery", "Discovery"),
+    "T1580": ("Cloud Infrastructure Discovery", "Discovery"),
+    "T1552.007": ("Container API Credentials", "Credential Access"),
 }
 
 _FILE_LOADED = False
@@ -204,7 +220,7 @@ def navigator_layer(technique_ids, name: str = "Oxcart ATT&CK layer",
     } for t in seen]
     return {
         "name": name,
-        "versions": {"layer": "4.5", "navigator": "4.9.1", "attack": "15"},
+        "versions": {"layer": LAYER_VERSION, "navigator": NAVIGATOR_VERSION, "attack": ATTACK_VERSION},
         "domain": "enterprise-attack",
         "description": description or "Techniques surfaced by Station enrichment.",
         "techniques": techniques,
