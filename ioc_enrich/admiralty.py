@@ -17,6 +17,8 @@ RELIABILITY: dict[str, tuple[str, str]] = {
     "urlscan":      ("B", "automated scan evidence, usually reliable"),
     "shodan":       ("B", "automated banner scan, point-in-time"),
     "greynoise":    ("B", "automated internet-scan context"),
+    "abuseipdb":    ("B", "aggregated abuse reports, usually reliable"),
+    "internetdb":   ("B", "Shodan InternetDB, automated scan, point-in-time"),
     "safebrowsing": ("B", "Google reputation, usually reliable"),
     "phishtank":    ("C", "community-submitted, fairly reliable"),
     "otx":          ("C", "community pulses, variable quality"),

@@ -13,6 +13,8 @@ def test_reliability_known_and_unknown():
     assert reliability("crtsh")[0] == "A"
     assert reliability("virustotal")[0] == "B"
     assert reliability("otx")[0] == "C"
+    assert reliability("abuseipdb")[0] == "B"
+    assert reliability("internetdb")[0] == "B"
     assert reliability("mystery")[0] == "F"  # unrecognized -> cannot judge
 
 
