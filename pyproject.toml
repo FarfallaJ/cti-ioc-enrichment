@@ -10,7 +10,7 @@ readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE"]
-authors = [{ name = "Derek Gannon" }]
+authors = [{ name = "DG" }]
 keywords = ["threat-intelligence", "cti", "ioc", "osint", "detection-engineering", "sigma", "yara", "suricata"]
 classifiers = [
   "Development Status :: 4 - Beta",
