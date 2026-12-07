@@ -197,9 +197,11 @@ def build_server():
         breakdown, peak risk), `assessments` (per-indicator enrichment with
         typed pivots), `brief` (tactical Markdown + a portable prompt pack),
         `detections` (Sigma/YARA/Suricata), and `stix` (a STIX 2.1 bundle;
-        set include_misp=True to add a MISP event). Use this to get everything
-        on a set of indicators in one response instead of calling the other
-        tools separately."""
+        set include_misp=True to add a MISP event). Set prioritize_cves=True to
+        also rank every CVE found on the indicators into P1-P4 action tiers
+        (`vuln_priorities`, same engine as prioritize_vulns). Use this to get
+        everything on a set of indicators in one response instead of calling
+        the other tools separately."""
         return _triage(iocs, sources, use_llm, tlp, include_misp, prioritize_cves)
 
     @mcp.tool()
@@ -216,12 +218,28 @@ def build_server():
 
     @mcp.tool()
     def prioritize_vulns(cves: list[str]) -> dict:
-        """Prioritise exposed-service CVEs the SSVC way: CISA KEV and SSVC
-        exploitation state first, then FIRST EPSS percentile, with CVSS as the
-        impact term — resolving each CVE to an action tier P1 (fix now), P2
-        (fix this week), P3 (schedule) or P4 (monitor). Returns per-CVE results,
-        a tier summary, and a ready-to-read Markdown table. Uses only free
-        sources (CISA KEV catalog, FIRST EPSS, NVD)."""
+        """Prioritise CVEs the SSVC way — exploitation first, then FIRST EPSS
+        percentile, with CVSS as the impact term — resolving each CVE to an
+        action tier P1 (fix now), P2 (fix this week), P3 (schedule) or P4
+        (monitor). Also answers "is this CVE known exploited / used by
+        ransomware / publicly exploited?".
+
+        Exploitation comes from CISA KEV and, when a VulnCheck token is
+        configured, VulnCheck KEV (a superset of CISA KEV with evidence); a
+        listing in either counts as active exploitation. CVSS comes from
+        VulnCheck NVD++ first, then NIST NVD. Without a token: CISA KEV, EPSS
+        and NIST NVD only. All sources are free.
+
+        Per-CVE result fields: priority / priority_label, kev, kev_sources
+        (["CISA"], ["VulnCheck"] or both — VulnCheck-only means exploited but
+        not yet in CISA KEV), ssvc_exploitation, epss, epss_percentile, cvss,
+        severity, rationale, and `vulncheck` (null unless VulnCheck-listed):
+        ransomware (known ransomware campaign use), exploit_count (public
+        exploits), exploitation_reports (in-the-wild reports),
+        canary_exploitation (seen hitting VulnCheck honeypots), date_added.
+        Also returns a tier summary, `data_sources`, and a Markdown table.
+        When VulnCheck data is used, keep its attribution line when quoting
+        results."""
         return _prioritize_vulns(cves)
 
     @mcp.tool()
