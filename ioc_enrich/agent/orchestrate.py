@@ -10,6 +10,7 @@ from ..admiralty import grading_table
 from ..tlp import label as _tlp_label
 from ..decay import decay_block
 from ..corroboration import corroboration
+from ..tradecraft import diamond_model, ach_scaffold
 from .prompt import build_prompt
 from .llm import synthesize
 
@@ -291,6 +292,44 @@ def _deterministic_brief(title: str, assessments: list[Assessment],
         L.append("Pivots surfaced by enrichment (treat as leads, verify independently): "
                  + ", ".join(f"`{t}`" for t in untyped))
         L.append("")
+    # ---- Structured analysis: Diamond Model + ACH (adverse verdicts only) ----
+    ach = ach_scaffold(assessments)
+    if ach:
+        dm = diamond_model(assessments)
+        L.append("## Structured Analysis")
+        L.append("")
+        L.append("*First-pass scaffolds (Diamond Model + Analysis of Competing "
+                 "Hypotheses) for the analyst to confirm \u2014 not conclusions.*")
+        L.append("")
+        L.append("**Diamond Model**")
+        L.append("")
+        L.append(f"- **Adversary:** {', '.join(dm['adversary'])}")
+        L.append(f"- **Capability:** {', '.join(dm['capability'])}")
+        infra = "; ".join(f"{i['ioc']} ({i['hosting']})" for i in dm['infrastructure'][:8])
+        L.append(f"- **Infrastructure:** {infra or 'n/a'}")
+        L.append(f"- **Victim:** {dm['victim']}")
+        L.append("")
+        hdr = ach["hypotheses"]
+        L.append("**Analysis of Competing Hypotheses**")
+        L.append("")
+        for hid, htext in hdr:
+            L.append(f"- **{hid}** \u2014 {htext}")
+        L.append("")
+        L.append("| Evidence | H1 | H2 | H3 |")
+        L.append("|---|:--:|:--:|:--:|")
+        for r in ach["rows"]:
+            L.append(f"| {r['evidence']} | {r['H1']} | {r['H2']} | {r['H3']} |")
+        L.append(f"| **Inconsistencies** | **{ach['inconsistency']['H1']}** "
+                 f"| **{ach['inconsistency']['H2']}** | **{ach['inconsistency']['H3']}** |")
+        L.append("")
+        lead = ach["leading"]
+        lead_txt = dict(hdr)[lead]
+        L.append(f"*Least-inconsistent hypothesis: **{lead}** \u2014 {lead_txt}. "
+                 "ACH favors the hypothesis with the fewest inconsistencies; "
+                 "C=consistent, I=inconsistent, N=neutral.*")
+        L.append("")
+
+    # ---- MITRE ATT&CK techniques ----
     if piv_attack:
         from ..attack import ttp_table
         L.append("## MITRE ATT&CK Techniques")
