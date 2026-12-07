@@ -92,10 +92,10 @@ def _export_indicators(iocs: list[str], fmt: str = "stix",
 
 def _triage(iocs: list[str], sources: Optional[list[str]] = None,
             use_llm: bool = False, tlp: str = "amber",
-            include_misp: bool = False) -> dict:
+            include_misp: bool = False, prioritize_cves: bool = False) -> dict:
     from .triage import triage
     return triage(iocs, sources=sources, use_llm=use_llm, tlp=tlp,
-                  include_misp=include_misp)
+                  include_misp=include_misp, prioritize_cves=prioritize_cves)
 
 
 def _list_sources(check: bool = False) -> dict:
@@ -109,6 +109,11 @@ def _list_sources(check: bool = False) -> dict:
         from .check import check_sources
         out["health"] = check_sources()
     return out
+
+
+def _prioritize_vulns(cves: list[str]) -> dict:
+    from .vuln import prioritize
+    return prioritize(cves)
 
 
 # --------------------------------------------------------------------------- #
@@ -186,7 +191,7 @@ def build_server():
     @mcp.tool()
     def triage(iocs: list[str], sources: list[str] | None = None,
                use_llm: bool = False, tlp: str = "amber",
-               include_misp: bool = False) -> dict:
+               include_misp: bool = False, prioritize_cves: bool = False) -> dict:
         """One-call triage: enrich the indicators once and return a single
         structured intelligence product — `summary` (counts, verdict
         breakdown, peak risk), `assessments` (per-indicator enrichment with
@@ -195,7 +200,7 @@ def build_server():
         set include_misp=True to add a MISP event). Use this to get everything
         on a set of indicators in one response instead of calling the other
         tools separately."""
-        return _triage(iocs, sources, use_llm, tlp, include_misp)
+        return _triage(iocs, sources, use_llm, tlp, include_misp, prioritize_cves)
 
     @mcp.tool()
     def export_indicators(iocs: list[str], fmt: str = "stix",
@@ -208,6 +213,16 @@ def build_server():
         marking (white/green/amber/red). Import the result into OpenCTI, MISP,
         a TAXII server, or any platform that reads these standards."""
         return _export_indicators(iocs, fmt, sources, tlp)
+
+    @mcp.tool()
+    def prioritize_vulns(cves: list[str]) -> dict:
+        """Prioritise exposed-service CVEs the SSVC way: CISA KEV and SSVC
+        exploitation state first, then FIRST EPSS percentile, with CVSS as the
+        impact term — resolving each CVE to an action tier P1 (fix now), P2
+        (fix this week), P3 (schedule) or P4 (monitor). Returns per-CVE results,
+        a tier summary, and a ready-to-read Markdown table. Uses only free
+        sources (CISA KEV catalog, FIRST EPSS, NVD)."""
+        return _prioritize_vulns(cves)
 
     @mcp.tool()
     def list_sources(check: bool = False) -> dict:

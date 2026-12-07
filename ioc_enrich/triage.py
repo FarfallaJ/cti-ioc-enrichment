@@ -48,7 +48,7 @@ def _detection_items(assessments) -> list[dict]:
 def triage(iocs: list[str], sources: Optional[list[str]] = None,
            use_llm: bool = False, tlp: str = "amber",
            author: str = "FarfallaJ", title: Optional[str] = None,
-           include_misp: bool = False) -> dict:
+           include_misp: bool = False, prioritize_cves: bool = False) -> dict:
     """Enrich `iocs` once and return the complete intelligence product."""
     assessments = [a for a in enrich_bulk(iocs, sources=sources, workers=4)
                    if a is not None]
@@ -92,6 +92,18 @@ def triage(iocs: list[str], sources: Optional[list[str]] = None,
         "techniques": ttp_table(tech_ids),
         "navigator_layer": navigator_layer(tech_ids, name=title or "Station ATT&CK layer"),
     }
+    if prioritize_cves:
+        cves = []
+        for a in assessments:
+            for c in (a.pivots or {}).get("cve", []) or []:
+                if c and c.upper() not in cves:
+                    cves.append(c.upper())
+            for t in a.tags:
+                if t.upper().startswith("CVE") and t.upper() not in cves:
+                    cves.append(t.upper())
+        if cves:
+            from .vuln import prioritize
+            product["vuln_priorities"] = prioritize(cves)
     if include_misp:
         product["misp"] = to_misp_event(assessments, info=title, tlp=tlp)
     return product

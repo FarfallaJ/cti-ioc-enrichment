@@ -56,3 +56,22 @@ def test_mcp_triage_helper(monkeypatch):
                         lambda iocs, sources=None, workers=4: [_assess()])
     out = station._triage(["193.36.119.48"])
     assert "brief" in out and "detections" in out and out["stix"]["type"] == "bundle"
+
+
+def test_triage_prioritize_cves_flag(monkeypatch):
+    import ioc_enrich.triage as T
+    # stub enrich_bulk to return one assessment carrying a CVE pivot
+    from types import SimpleNamespace as NS
+    class A:
+        ioc="1.2.3.4"; ioc_type="ipv4"
+        verdict=NS(value="malicious"); risk_score=70
+        tags=["CVE-2021-44228"]; pivots={"cve":["CVE-2021-44228"]}
+        sources=[]; hosting=""; cleaned_ioc=""
+        def to_dict(self): return {"ioc":self.ioc,"verdict":"malicious"}
+    monkeypatch.setattr(T, "enrich_bulk", lambda *a, **k: [A()])
+    monkeypatch.setattr("ioc_enrich.vuln.prioritize",
+                        lambda cves, **k: {"results":[{"cve":cves[0],"priority":"P1"}],
+                                           "summary":{"P1":1},"markdown":"x"})
+    out = T.triage(["1.2.3.4"], prioritize_cves=True)
+    assert "vuln_priorities" in out
+    assert out["vuln_priorities"]["results"][0]["cve"] == "CVE-2021-44228"
