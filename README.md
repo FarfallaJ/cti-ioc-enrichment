@@ -94,6 +94,10 @@ that support its type, so a hash lookup never wastes a call on an IP-only feed.
 - **Orchestration agent** — chains enrichment into a tactical brief (BLUF,
   attribution, ATT&CK mapping, actions); deterministic, LLM-enhanced when a key is set.
 - **Detection generator** — emits Sigma, YARA, and Suricata rules from IOCs.
+- **Vulnerability prioritisation** — ranks exposed-service CVEs P1–P4 (KEV → SSVC →
+  EPSS → CVSS). Add a free [VulnCheck Community](https://vulncheck.com/community) token
+  (`VULNCHECK_API_TOKEN`) to use VulnCheck KEV (CISA KEV plus ~80% more exploited CVEs)
+  and NVD++ for CVSS; without it, CISA KEV and NIST NVD are used.
 - **Optional GUI** — a local Streamlit console (`streamlit run app.py`).
 - **Secrets stay out of git** — keys load from the OS keyring or a gitignored
   `.env`; see [SECURITY.md](SECURITY.md).

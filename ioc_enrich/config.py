@@ -81,9 +81,15 @@ KEYS = {
 # always-on sources that require no key
 KEYLESS = {"crtsh", "rdap", "internetdb"}
 
+# Keys for data that isn't an IOC enrichment source (so it never joins the
+# fan-out): VulnCheck feeds vuln prioritisation (VulnCheck KEV + NVD++).
+AUX_KEYS = {
+    "vulncheck": "VULNCHECK_API_TOKEN",
+}
+
 
 def get_key(source: str) -> str | None:
-    env = KEYS.get(source, "")
+    env = KEYS.get(source) or AUX_KEYS.get(source, "")
     if not env:
         return None
     if keyring is not None:
@@ -105,7 +111,7 @@ def available_sources() -> list[str]:
 def source_status() -> dict[str, str]:
     """Report each source: 'configured', 'missing-key', or 'keyless'."""
     out = {}
-    for s in KEYS:
+    for s in list(KEYS) + list(AUX_KEYS):
         out[s] = "configured" if get_key(s) else "missing-key"
     for s in sorted(KEYLESS):
         out[s] = "keyless"

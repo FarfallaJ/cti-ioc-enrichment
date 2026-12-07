@@ -24,6 +24,7 @@ ENV_VARS = [
     ("ABUSEIPDB_API_KEY", "AbuseIPDB"),
     ("GREYNOISE_API_KEY", "GreyNoise"),
     ("SHODAN_API_KEY", "Shodan"),
+    ("VULNCHECK_API_TOKEN", "VulnCheck (KEV + NVD++ for vuln prioritisation)"),
 ]
 
 
