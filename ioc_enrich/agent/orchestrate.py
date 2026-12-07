@@ -8,6 +8,8 @@ from ..aggregate import Assessment
 from ..sources.base import Verdict
 from ..admiralty import grading_table
 from ..tlp import label as _tlp_label
+from ..decay import decay_block
+from ..corroboration import corroboration
 from .prompt import build_prompt
 from .llm import synthesize
 
@@ -201,6 +203,22 @@ def _deterministic_brief(title: str, assessments: list[Assessment],
                  f"{a.verdict.value} | {a.risk_score}/100 | {_confidence(a)} |")
     L.append("")
 
+    # ---- Decay-adjusted risk (age-weighted lifecycle) ----
+    decay_rows = []
+    for a in assessments:
+        db = decay_block(a.ioc_type, a.risk_score, a.sources)
+        if db and db["decayed_risk"] != a.risk_score:
+            decay_rows.append((a.ioc, a.risk_score, db))
+    if decay_rows:
+        L.append("*Decay-adjusted risk (age-weighted; volatile IOCs decay faster "
+                 "per the Pyramid of Pain):*")
+        L.append("")
+        for ioc, base, db in decay_rows:
+            L.append(f"- `{ioc}`: {base} \u2192 **{db['decayed_risk']}** "
+                     f"(last activity {db['age_days']}d ago, "
+                     f"{db['half_life_days']}d half-life)")
+        L.append("")
+
     # ---- Notable source findings ----
     L.append("## Notable Source Findings")
     L.append("")
@@ -228,6 +246,22 @@ def _deterministic_brief(title: str, assessments: list[Assessment],
         for g in grades:
             L.append(f"| {g['source']} | **{g['rating']}** | {g['reliability']} "
                      f"| {g['credibility']} |")
+        L.append("")
+
+    # ---- Corroboration & conflicts ----
+    conflicted = [(a, corroboration(a)) for a in assessments]
+    conflicted = [(a, c) for a, c in conflicted if c["conflicts"]]
+    if conflicted:
+        L.append("## Corroboration & Conflicts")
+        L.append("")
+        L.append("*Sources that disagree with the aggregate verdict \u2014 unresolved, "
+                 "surfaced rather than averaged away.*")
+        L.append("")
+        for a, c in conflicted:
+            srcs = ", ".join(f"{s} ({v})" for s, v in c["conflicts"])
+            L.append(f"- **`{a.ioc}`** \u2014 aggregate **{a.verdict.value}**, "
+                     f"corroboration {c['score']} ({c['label']}); "
+                     f"conflicting: {srcs}")
         L.append("")
 
     # ---- Hosting & attributability ----

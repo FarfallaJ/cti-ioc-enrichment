@@ -7,6 +7,8 @@ from .sources.base import SourceResult, Verdict
 from .ioctypes import IPV4
 from .cdn import cdn_provider
 from .hosting import hosting_provider
+from .decay import decay_block
+from .corroboration import corroboration
 
 # How much each source's score counts toward the aggregate.
 WEIGHTS = {
@@ -43,7 +45,7 @@ class Assessment:
     hosting: str = ""       # e.g. "shared-cdn:Cloudflare" — infra not attributable
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        d = {
             "ioc": self.ioc,
             "ioc_type": self.ioc_type,
             "verdict": self.verdict.value,
@@ -55,6 +57,13 @@ class Assessment:
             "generated": self.generated,
             "sources": [s.to_dict() for s in self.sources],
         }
+        decay = decay_block(self.ioc_type, self.risk_score, self.sources)
+        if decay:
+            d["decay"] = decay
+        corr = corroboration(self)
+        if corr["score"] is not None:
+            d["corroboration"] = corr
+        return d
 
 
 def assess(ioc: str, ioc_type: str, results: list[SourceResult]) -> Assessment:
