@@ -76,7 +76,7 @@ def _generate_detections(iocs: list[str], context: str = "",
                          author: str = "FarfallaJ") -> dict:
     items = [{"ioc": i, "context": context} for i in iocs]
     rs = generate_rules(items, author=author)
-    return {"sigma": rs.sigma, "yara": rs.yara, "suricata": rs.suricata}
+    return {"sigma": rs.sigma, "sigma_correlation": rs.sigma_correlation, "yara": rs.yara, "suricata": rs.suricata}
 
 
 def _export_indicators(iocs: list[str], fmt: str = "stix",

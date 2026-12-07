@@ -13,12 +13,14 @@ class RuleSet:
     sigma: list[str] = field(default_factory=list)
     yara: list[str] = field(default_factory=list)
     suricata: list[str] = field(default_factory=list)
+    sigma_correlation: list[str] = field(default_factory=list)
 
 
 def generate_rules(iocs: list[dict], author: str = "FarfallaJ") -> RuleSet:
     """iocs: list of {ioc, context?, links?, tags?}. Routes by detected type."""
     rs = RuleSet()
     sid = suricata._SID_BASE
+    campaign_names: list[str] = []
     for item in iocs:
         ioc = item["ioc"]
         t = item.get("ioc_type") or detect_ioc_type(ioc)
@@ -31,6 +33,8 @@ def generate_rules(iocs: list[dict], author: str = "FarfallaJ") -> RuleSet:
         s = sigma.rule_for(ioc, t, author, ctx, links, tags, verdict)
         if s:
             rs.sigma.append(s)
+            if t in NETWORK and verdict in ("malicious", "suspicious"):
+                campaign_names.append(sigma.rule_name(ioc))
         if t in FILE:
             y = yara.rule_for(ioc, t, author, ctx, links)
             if y:
@@ -40,4 +44,8 @@ def generate_rules(iocs: list[dict], author: str = "FarfallaJ") -> RuleSet:
             if r:
                 rs.suricata.append(r)
                 sid += 1
+    if len(campaign_names) >= 2:
+        rs.sigma_correlation.append(
+            sigma.correlation_rule(campaign_names, author=author,
+                                   title=f"Campaign co-occurrence ({len(campaign_names)} indicators)"))
     return rs

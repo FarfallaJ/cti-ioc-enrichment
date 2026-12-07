@@ -32,7 +32,7 @@ dependencies = [
 [project.optional-dependencies]
 gui = ["streamlit>=1.30.0"]
 mcp = ["mcp>=1.2.0"]
-dev = ["pytest>=7.0", "pyyaml>=6.0", "mcp>=1.2.0"]
+dev = ["pytest>=7.0", "pyyaml>=6.0", "mcp>=1.2.0", "pysigma>=0.11"]
 
 [project.urls]
 Homepage = "https://github.com/FarfallaJ/cti-ioc-enrichment"

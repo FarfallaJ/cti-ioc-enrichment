@@ -72,3 +72,54 @@ def test_mixed_batch_keeps_sid_contiguous_after_benign_skip():
     assert len(rs.suricata) == 2
     assert "sid:1000000" in rs.suricata[0]
     assert "sid:1000001" in rs.suricata[1]
+
+
+# ---- Detection-as-code hygiene: pySigma validation + correlation rules ----
+import pytest
+
+try:
+    from sigma.collection import SigmaCollection
+    _HAVE_PYSIGMA = True
+except Exception:
+    _HAVE_PYSIGMA = False
+
+pysigma = pytest.mark.skipif(not _HAVE_PYSIGMA, reason="pysigma not installed")
+
+
+@pysigma
+def test_generated_sigma_parses_with_pysigma():
+    items = [{"ioc": "8.8.8.8", "verdict": "malicious", "tags": ["T1071"]},
+             {"ioc": "evil.com", "verdict": "suspicious"},
+             {"ioc": "a" * 64, "verdict": "malicious"}]
+    rs = generate_rules(items)
+    for r in rs.sigma:
+        SigmaCollection.from_yaml(r)  # raises on invalid rule
+
+
+@pysigma
+def test_correlation_rule_resolves_referenced_names():
+    rs = generate_rules([{"ioc": "1.2.3.4", "verdict": "malicious"},
+                         {"ioc": "5.6.7.8", "verdict": "malicious"}])
+    assert len(rs.sigma_correlation) == 1
+    # correlation + base rules must resolve as one collection
+    SigmaCollection.from_yaml("\n---\n".join(rs.sigma + rs.sigma_correlation))
+
+
+def test_correlation_only_for_multiple_adverse_network_iocs():
+    # single indicator -> no correlation rule
+    assert generate_rules([{"ioc": "1.2.3.4", "verdict": "malicious"}]).sigma_correlation == []
+    # benign indicators don't count toward a campaign
+    rs = generate_rules([{"ioc": "1.2.3.4", "verdict": "benign"},
+                         {"ioc": "5.6.7.8", "verdict": "malicious"}])
+    assert rs.sigma_correlation == []
+    # two adverse network indicators -> one correlation rule
+    rs2 = generate_rules([{"ioc": "1.2.3.4", "verdict": "malicious"},
+                          {"ioc": "evil.com", "verdict": "suspicious"}])
+    assert len(rs2.sigma_correlation) == 1
+    assert "type: temporal" in rs2.sigma_correlation[0]
+
+
+def test_base_rules_have_referenceable_name():
+    from ioc_enrich.detect import sigma as sig
+    rs = generate_rules([{"ioc": "9.9.9.9", "verdict": "malicious"}])
+    assert f"name: {sig.rule_name('9.9.9.9')}" in rs.sigma[0]

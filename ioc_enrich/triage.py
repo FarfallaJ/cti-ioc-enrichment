@@ -73,6 +73,7 @@ def triage(iocs: list[str], sources: Optional[list[str]] = None,
         },
         "detections": {
             "sigma": rules.sigma,
+            "sigma_correlation": rules.sigma_correlation,
             "yara": rules.yara,
             "suricata": rules.suricata,
         },
