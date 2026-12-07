@@ -68,19 +68,25 @@ def _parse_date(val) -> datetime | None:
     return None
 
 
-def _walk_dates(obj):
-    """Yield datetimes for any recognised activity-date key, nested dicts included."""
+_MAX_WALK_DEPTH = 8
+
+
+def _walk_dates(obj, _depth=0):
+    """Yield datetimes for any recognised activity-date key, nested dicts included.
+    Depth-capped so a pathologically nested response cannot exhaust the stack."""
+    if _depth > _MAX_WALK_DEPTH:
+        return
     if isinstance(obj, dict):
         for k, v in obj.items():
             if isinstance(v, (dict, list)):
-                yield from _walk_dates(v)
+                yield from _walk_dates(v, _depth + 1)
             elif k.lower() in _ACTIVITY_KEYS:
                 dt = _parse_date(v)
                 if dt:
                     yield dt
     elif isinstance(obj, list):
         for item in obj:
-            yield from _walk_dates(item)
+            yield from _walk_dates(item, _depth + 1)
 
 
 def age_from_sources(sources) -> float | None:

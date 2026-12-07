@@ -11,7 +11,7 @@ def main(argv: list[str] | None = None) -> int:
         description="Generate Sigma / YARA / Suricata detection rules from IOCs.")
     p.add_argument("iocs", nargs="+")
     p.add_argument("--context", default="", help="shared context/label for the rules")
-    p.add_argument("--author", default="FarfallaJ")
+    p.add_argument("--author", default="DG")
     p.add_argument("--out", help="directory to write rule files into")
     args = p.parse_args(argv)
     items = [{"ioc": i, "context": args.context} for i in args.iocs]

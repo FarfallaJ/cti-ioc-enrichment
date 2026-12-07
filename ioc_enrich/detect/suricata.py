@@ -1,6 +1,6 @@
 """Generate Suricata/Snort-style network detection rules from IOCs."""
 from __future__ import annotations
-from ..ioctypes import IPV4, DOMAIN, URL, normalize
+from ..ioctypes import IPV4, DOMAIN, URL, normalize, rule_safe
 
 _SID_BASE = 1_000_000
 
@@ -24,7 +24,8 @@ def rule_for(ioc: str, ioc_type: str, sid: int, context: str = "",
         return None  # no detection rule for an indicator we assessed as clean
     word = _WORD.get(verdict, "Malicious")
     cls = _CLASS.get(verdict, "trojan-activity")
-    ind = normalize(ioc)
+    ind = rule_safe(normalize(ioc))
+    context = rule_safe(context)
     links = links or []
     msg = f"CTI {word} indicator {ind}" + (f" ({context})" if context else "")
     ref = _ref(links)

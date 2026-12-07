@@ -73,7 +73,7 @@ def _generate_brief(iocs: list[str], title: Optional[str] = None,
 
 
 def _generate_detections(iocs: list[str], context: str = "",
-                         author: str = "FarfallaJ") -> dict:
+                         author: str = "DG") -> dict:
     items = [{"ioc": i, "context": context} for i in iocs]
     rs = generate_rules(items, author=author)
     return {"sigma": rs.sigma, "sigma_correlation": rs.sigma_correlation, "yara": rs.yara, "suricata": rs.suricata}
@@ -180,7 +180,7 @@ def build_server():
 
     @mcp.tool()
     def generate_detections(iocs: list[str], context: str = "",
-                            author: str = "FarfallaJ") -> dict:
+                            author: str = "DG") -> dict:
         """Generate draft Sigma, YARA, and Suricata detection rules from the
         given indicators, routed automatically by indicator type (network
         indicators -> Sigma/Suricata, hashes -> Sigma/YARA). `context` is a

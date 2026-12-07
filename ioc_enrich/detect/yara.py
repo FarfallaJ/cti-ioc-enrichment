@@ -7,7 +7,7 @@ from ..ioctypes import MD5, SHA1, SHA256, normalize
 _HASH_FN = {MD5: "md5", SHA1: "sha1", SHA256: "sha256"}
 
 
-def rule_for(ioc: str, ioc_type: str, author: str = "FarfallaJ",
+def rule_for(ioc: str, ioc_type: str, author: str = "DG",
              context: str = "", links: list[str] | None = None) -> str | None:
     if ioc_type not in _HASH_FN:
         return None

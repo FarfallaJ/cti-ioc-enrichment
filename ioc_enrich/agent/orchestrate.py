@@ -69,7 +69,7 @@ def _hosting_notes(assessments: list[Assessment]) -> list[tuple[str, str, str]]:
 
 
 def _deterministic_brief(title: str, assessments: list[Assessment],
-                         tlp: str = "AMBER", author: str = "FarfallaJ",
+                         tlp: str = "AMBER", author: str = "DG",
                          version: str = "1.0") -> str:
     worst = max((a.risk_score for a in assessments), default=0)
     mal = [a for a in assessments if a.verdict == Verdict.MALICIOUS]

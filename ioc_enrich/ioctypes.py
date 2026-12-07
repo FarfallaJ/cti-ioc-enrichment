@@ -60,3 +60,13 @@ def detect_ioc_type(value: str) -> str:
 def normalize(value: str) -> str:
     """Defanged, lowercased canonical form for lookups."""
     return defang(value).lower()
+
+
+# Characters that could break or inject into a Sigma (single-quoted scalar)
+# or Suricata (double-quoted content / ;-delimited options) rule.
+_RULE_UNSAFE = re.compile(r"[\x00-\x1f\"'`;\\]")
+
+
+def rule_safe(value: str) -> str:
+    """Strip characters that could malform or inject into a generated rule."""
+    return _RULE_UNSAFE.sub("", value or "")

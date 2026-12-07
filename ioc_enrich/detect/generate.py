@@ -16,7 +16,7 @@ class RuleSet:
     sigma_correlation: list[str] = field(default_factory=list)
 
 
-def generate_rules(iocs: list[dict], author: str = "FarfallaJ") -> RuleSet:
+def generate_rules(iocs: list[dict], author: str = "DG") -> RuleSet:
     """iocs: list of {ioc, context?, links?, tags?}. Routes by detected type."""
     rs = RuleSet()
     sid = suricata._SID_BASE

@@ -11,6 +11,8 @@ Every fetcher fails soft (returns no-data) so an outage never breaks analysis.
 """
 from __future__ import annotations
 import os
+import re
+import time
 
 try:
     import requests
@@ -22,6 +24,13 @@ _KEV_URL = ("https://www.cisa.gov/sites/default/files/feeds/"
 _EPSS_URL = "https://api.first.org/data/v1/epss"
 _NVD_URL = "https://services.nvd.nist.gov/rest/json/cves/2.0"
 _TIMEOUT = 20
+# Accept only well-formed CVE ids before any outbound query.
+_CVE_RE = re.compile(r"^CVE-\d{4}-\d{4,}$", re.IGNORECASE)
+# Cap CVEs per call so a huge list can't hammer the rate-limited NVD API.
+MAX_CVES = 200
+# Cache the KEV catalog per process (it is a multi-MB download).
+_KEV_TTL = 3600
+_kev_cache: dict = {"set": None, "ts": 0.0}
 
 # EPSS percentile at/above which exploitation is "likely soon" (top decile).
 EPSS_PRIORITY_PCT = 0.90
@@ -38,13 +47,19 @@ PRIORITY_LABEL = {
 def _load_kev() -> set[str]:
     if not requests:
         return set()
+    now = time.time()
+    if _kev_cache["set"] is not None and (now - _kev_cache["ts"]) < _KEV_TTL:
+        return _kev_cache["set"]
     try:
         r = requests.get(_KEV_URL, timeout=_TIMEOUT)
         r.raise_for_status()
         data = r.json() or {}
-        return {v.get("cveID", "").upper() for v in data.get("vulnerabilities", [])}
+        kev = {v.get("cveID", "").upper() for v in data.get("vulnerabilities", [])}
+        _kev_cache["set"] = kev
+        _kev_cache["ts"] = now
+        return kev
     except Exception:
-        return set()
+        return _kev_cache["set"] or set()
 
 
 def _epss(cve: str):
@@ -138,7 +153,8 @@ def assess_cve(cve, *, kev_set, epss_fn, nvd_fn, ssvc_fn=None) -> dict:
 
 def prioritize(cves, *, kev_loader=None, epss_fn=None, nvd_fn=None,
                ssvc_fn=None) -> dict:
-    cves = sorted({(c or "").upper() for c in (cves or []) if c})
+    cves = sorted({(c or "").upper() for c in (cves or []) if c and _CVE_RE.match((c or "").strip())})
+    cves = cves[:MAX_CVES]
     if not cves:
         return {"results": [], "summary": {}, "markdown": ""}
     kev_set = (kev_loader or _load_kev)()

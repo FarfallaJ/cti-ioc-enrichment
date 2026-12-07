@@ -47,7 +47,7 @@ def _detection_items(assessments) -> list[dict]:
 
 def triage(iocs: list[str], sources: Optional[list[str]] = None,
            use_llm: bool = False, tlp: str = "amber",
-           author: str = "FarfallaJ", title: Optional[str] = None,
+           author: str = "DG", title: Optional[str] = None,
            include_misp: bool = False, prioritize_cves: bool = False) -> dict:
     """Enrich `iocs` once and return the complete intelligence product."""
     assessments = [a for a in enrich_bulk(iocs, sources=sources, workers=4)

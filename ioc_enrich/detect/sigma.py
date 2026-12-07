@@ -3,7 +3,7 @@ from __future__ import annotations
 import hashlib
 import uuid
 from datetime import date
-from ..ioctypes import IPV4, DOMAIN, URL, MD5, SHA1, SHA256, normalize
+from ..ioctypes import IPV4, DOMAIN, URL, MD5, SHA1, SHA256, normalize, rule_safe
 
 # Verdict-driven rule tuning: a clean indicator gets no detection, and
 # unconfirmed ones ship softer than confirmed-malicious.
@@ -18,7 +18,7 @@ def rule_name(ioc: str) -> str:
 
 def correlation_rule(rule_names: list[str], timespan: str = "1h",
                      title: str = "Campaign co-occurrence",
-                     author: str = "FarfallaJ") -> str:
+                     author: str = "DG") -> str:
     """A Sigma *correlation* rule (temporal): fires when several campaign base
     rules match within the timespan. group-by is left to the deployer to map to
     their host/src field, so it is emitted as a tunable comment."""
@@ -51,7 +51,7 @@ def _attack_tags(tags: list[str]) -> list[str]:
     return out
 
 
-def rule_for(ioc: str, ioc_type: str, author: str = "FarfallaJ",
+def rule_for(ioc: str, ioc_type: str, author: str = "DG",
              context: str = "", links: list[str] | None = None,
              tags: list[str] | None = None, verdict: str = "malicious") -> str | None:
     verdict = (verdict or "malicious").lower()
@@ -59,7 +59,8 @@ def rule_for(ioc: str, ioc_type: str, author: str = "FarfallaJ",
         return None  # no detection rule for an indicator we assessed as clean
     word = _WORD.get(verdict, "Malicious")
     level = _LEVEL.get(verdict, "high")
-    ind = normalize(ioc)
+    ind = rule_safe(normalize(ioc))
+    context = rule_safe(context)
     links = links or []
     tags = tags or []
     desc = context or f"Detects activity involving {word.lower()} indicator {ind}"
