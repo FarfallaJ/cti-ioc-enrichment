@@ -219,16 +219,18 @@ Keys are optional — the three keyless sources always run. Station loads keys
 from (highest priority first) real environment variables, then `$IOC_ENRICH_ENV`,
 then a project-local `.env`, then `~/.config/cti-ioc-enrichment/.env`. You can
 also list individual keys directly in the `env` block instead of using a file.
-Station publishes five tools:
+Station publishes nine tools:
 
 | Tool | What it does |
 |---|---|
-| `triage` | **One call → one product**: enrich once and return summary, assessments, a brief (+ prompt pack), Sigma/YARA/Suricata detections, and a STIX 2.1 bundle |
+| `triage` | **One call → one product**: enrich once and return summary, assessments, a brief (+ prompt pack), Sigma/YARA/Suricata detections, and a STIX 2.1 bundle (optionally a MISP event and P1–P4 CVE priorities) |
 | `enrich_ioc` | Enrich one indicator → weighted verdict, 0–100 risk, per-source findings, pivot tags |
 | `enrich_batch` | Enrich many indicators at once, results in input order |
 | `generate_brief` | Produce a tactical threat brief + a portable, vendor-neutral prompt pack |
 | `generate_detections` | Draft Sigma / YARA / Suricata rules, routed by indicator type |
 | `export_indicators` | Enrich and export as a STIX 2.1 bundle (Indicators + malware / intrusion-set / ATT&CK / CVE objects and relationships) or a MISP event — for OpenCTI / MISP / TAXII |
+| `prioritize_vulns` | Rank CVEs into P1–P4 action tiers (KEV → SSVC → EPSS → CVSS); uses VulnCheck KEV + NVD++ when a token is set, else CISA KEV + NIST NVD |
+| `explain_tracking` | Strip ad/click tracking parameters (utm_*, gclid, fbclid, …) from a URL and explain which platform each reports to |
 | `list_sources` | Show configured sources, supported types, and the active LLM provider; `check=true` live-probes each key and flags invalid/expired ones |
 
 By design, `generate_brief` returns a deterministic brief **and** a `prompt_pack`
@@ -239,7 +241,7 @@ call a configured backend directly instead.)
 ## Testing
 
 ```bash
-python -m pytest        # 68 tests, all HTTP mocked (no keys or network needed)
+python -m pytest        # 148 tests, all HTTP mocked (no keys or network needed)
 ```
 
 CI runs the suite on Python 3.10–3.12 on every push.
