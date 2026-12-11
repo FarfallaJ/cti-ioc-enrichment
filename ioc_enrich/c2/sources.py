@@ -288,7 +288,8 @@ def virustotal(h: str, htype: str, http: Http, key: Optional[str]) -> SourceRepo
             continue
         if r.status == 404:
             continue
-        for item in (r.data or {}).get("data") or []:
+        items = r.data.get("data") if isinstance(r.data, dict) else None
+        for item in (items if isinstance(items, list) else []):
             if not isinstance(item, dict):
                 continue
             host = str(item.get("id") or "")

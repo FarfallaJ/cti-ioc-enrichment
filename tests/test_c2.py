@@ -352,3 +352,19 @@ def test_triage_pivots_hashes(monkeypatch):
     assert seen == [SHA256] and SHA256 in out["hash_c2"]
     out = T.triage([SHA256], hash_c2=False)
     assert "hash_c2" not in out
+
+
+def test_error_strings_in_data_fail_soft():
+    """abuse.ch returns data as a string on errors (e.g. a bad Auth-Key)."""
+    routes = _routes()
+    routes[("POST", "threatfox-api", "search_hash")] = (200, {"query_status": "unknown_auth_key",
+                                                              "data": "unknown_auth_key"})
+    routes[("POST", "mb-api", "get_info")] = (200, {"query_status": "illegal_hash", "data": "x"})
+    routes[("GET", "tria.ge/api/v0/search", None)] = (200, {"data": "oops"})
+    routes[("GET", "contacted_ips", None)] = (200, ["not", "a", "dict"])
+    routes[("GET", "contacted_domains", None)] = (200, "text")
+    res, _ = _run(routes=routes, include_sandbox_contacts=True)
+    assert res["c2"] == []
+    assert "unknown_auth_key" in res["sources"]["threatfox"]["note"]
+    assert res["sources"]["malwarebazaar"]["status"] == "no_result"
+    assert res["sources"]["virustotal"]["status"] == "no_result"
