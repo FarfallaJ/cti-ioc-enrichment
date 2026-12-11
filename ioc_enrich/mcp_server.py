@@ -8,6 +8,7 @@ Station wraps the library's existing public functions as MCP tools:
     generate_brief      produce a tactical threat brief (+ portable prompt pack)
     generate_detections draft Sigma / YARA / Suricata rules from indicators
     list_sources        show configured sources, supported types, LLM provider
+    hash_to_c2          file hash -> C2 infrastructure from malware configs
 
 Design note — why Station does not call its own LLM by default:
 the client talking to Station *is* already a capable model. `generate_brief`
@@ -92,10 +93,28 @@ def _export_indicators(iocs: list[str], fmt: str = "stix",
 
 def _triage(iocs: list[str], sources: Optional[list[str]] = None,
             use_llm: bool = False, tlp: str = "amber",
-            include_misp: bool = False, prioritize_cves: bool = False) -> dict:
+            include_misp: bool = False, prioritize_cves: bool = False,
+            hash_c2: bool = True) -> dict:
     from .triage import triage
     return triage(iocs, sources=sources, use_llm=use_llm, tlp=tlp,
-                  include_misp=include_misp, prioritize_cves=prioritize_cves)
+                  include_misp=include_misp, prioritize_cves=prioritize_cves,
+                  hash_c2=hash_c2)
+
+
+def _hash_to_c2(file_hash: str, sources: Optional[list[str]] = None,
+                include_sandbox_contacts: bool = False,
+                export: Optional[str] = None, tlp: str = "amber") -> dict:
+    from .c2 import hash_to_c2, to_stix, to_misp
+    res = hash_to_c2(file_hash, sources=sources,
+                     include_sandbox_contacts=include_sandbox_contacts)
+    fmt = (export or "").lower()
+    if res.get("error"):
+        return res
+    if fmt in ("stix", "both"):
+        res["stix"] = to_stix(res, tlp=tlp)
+    if fmt in ("misp", "both"):
+        res["misp"] = to_misp(res, tlp=tlp)
+    return res
 
 
 def _list_sources(check: bool = False) -> dict:
@@ -191,7 +210,8 @@ def build_server():
     @mcp.tool()
     def triage(iocs: list[str], sources: list[str] | None = None,
                use_llm: bool = False, tlp: str = "amber",
-               include_misp: bool = False, prioritize_cves: bool = False) -> dict:
+               include_misp: bool = False, prioritize_cves: bool = False,
+               hash_c2: bool = True) -> dict:
         """One-call triage: enrich the indicators once and return a single
         structured intelligence product — `summary` (counts, verdict
         breakdown, peak risk), `assessments` (per-indicator enrichment with
@@ -201,8 +221,10 @@ def build_server():
         also rank every CVE found on the indicators into P1-P4 action tiers
         (`vuln_priorities`, same engine as prioritize_vulns). Use this to get
         everything on a set of indicators in one response instead of calling
-        the other tools separately."""
-        return _triage(iocs, sources, use_llm, tlp, include_misp, prioritize_cves)
+        the other tools separately. File hashes are also pivoted to their C2
+        (`hash_c2`, same engine as hash_to_c2; hash_c2=False skips it)."""
+        return _triage(iocs, sources, use_llm, tlp, include_misp, prioritize_cves,
+                       hash_c2)
 
     @mcp.tool()
     def export_indicators(iocs: list[str], fmt: str = "stix",
@@ -241,6 +263,35 @@ def build_server():
         When VulnCheck data is used, keep its attribution line when quoting
         results."""
         return _prioritize_vulns(cves)
+
+    @mcp.tool()
+    def hash_to_c2(file_hash: str, sources: list[str] | None = None,
+                   include_sandbox_contacts: bool = False,
+                   export: str | None = None, tlp: str = "amber") -> dict:
+        """Pivot a malware file hash (MD5/SHA1/SHA256) to the C2 servers its
+        sample talks to. Lookups only: never downloads, submits or runs the
+        sample. Sources: MalwareBazaar (sample metadata + C2 that vendor
+        sandboxes extracted), ThreatFox (C2 linked to the sample), Recorded
+        Future Triage (config extraction; needs optional TRIAGE_API_KEY), and
+        with include_sandbox_contacts=True VirusTotal sandbox contacts (noisy,
+        low confidence, uses VT quota). `sources` limits to a subset of
+        malwarebazaar / threatfox / triage / virustotal.
+
+        Each C2 has: indicator, type, ports, families, methods
+        (config-extraction > linked-report > sandbox-contact), per-source
+        provenance (link, reporter, first/last seen, source confidence),
+        independent_sources, confidence (high/moderate/low + rationale),
+        status (active <=30d / aging <=90d / historical / undated, from
+        last_seen; date_basis says whether the date is the C2's or the
+        sample's), hosting (CDN / shared / bulletproof), attributable,
+        hunt_eligible + hunt_reason and `seed` (feed it to Gray Fox hunt).
+        Also: sample hashes and family labels per source, `conflicts` (family
+        disagreements, shown side by side), skipped_sources, notes, and a
+        Markdown table. export='stix' | 'misp' | 'both' adds STIX 2.1 / MISP
+        (to_ids off: validate before blocking). Confidence is a proposal for
+        the analyst. No result means the sources don't know the sample, not
+        that it is benign."""
+        return _hash_to_c2(file_hash, sources, include_sandbox_contacts, export, tlp)
 
     @mcp.tool()
     def list_sources(check: bool = False) -> dict:

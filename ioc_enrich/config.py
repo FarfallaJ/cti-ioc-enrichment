@@ -82,9 +82,12 @@ KEYS = {
 KEYLESS = {"crtsh", "rdap", "internetdb"}
 
 # Keys for data that isn't an IOC enrichment source (so it never joins the
-# fan-out): VulnCheck feeds vuln prioritisation (VulnCheck KEV + NVD++).
+# fan-out): VulnCheck feeds vuln prioritisation (VulnCheck KEV + NVD++);
+# Triage feeds hash-to-C2.
 AUX_KEYS = {
     "vulncheck": "VULNCHECK_API_TOKEN",
+    # Recorded Future Triage (optional) feeds hash_to_c2 config extraction.
+    "triage": "TRIAGE_API_KEY",
 }
 
 

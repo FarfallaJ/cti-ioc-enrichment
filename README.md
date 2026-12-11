@@ -84,6 +84,46 @@ Full samples — the agent's tactical brief and generated detection rules — ar
 The three keyless sources always run. Each IOC is routed only to the sources
 that support its type, so a hash lookup never wastes a call on an IP-only feed.
 
+## Hash to C2
+
+`hash_to_c2` turns a file hash (MD5/SHA1/SHA256) into the command-and-control
+servers its sample talks to, ready to seed a Gray Fox hunt. It only **looks
+up** what others have already analysed: it never downloads, submits or runs a
+sample (the only abuse.ch verbs it sends are `get_info` and `search_hash`;
+Triage is searched, never submitted to, because public-cloud submissions are
+public).
+
+| Source | Key | What it gives |
+|---|---|---|
+| MalwareBazaar `get_info` | abuse.ch (`ABUSECH_API_KEY`) | sample metadata, family, first/last seen, C2 that vendor sandboxes extracted (`vendor_intel`) |
+| ThreatFox `search_hash` | abuse.ch (same key) | C2 IOCs reporters linked to the sample, with dates, reporter and confidence (last 6 months only) |
+| Recorded Future Triage | `TRIAGE_API_KEY` (optional, free researcher account) | C2 parsed from the malware's own config (`extracted[].config.c2`) |
+| VirusTotal relations | `VT_API_KEY` (opt-in: `include_sandbox_contacts=True`) | hosts the sandbox saw the sample contact; OS/PKI/CDN/IP-check noise filtered |
+
+**Confidence** (a proposal for the analyst, with a rationale on every C2):
+config-extracted → high; linked report → moderate (high if the source's own
+confidence ≥ 75 *and* an independent source agrees); sandbox contact only →
+low. Independence is counted by producer, so Triage seen directly and Triage
+seen through MalwareBazaar count once.
+**Status** from the latest date any source gives: active ≤ 30 d, aging ≤ 90 d,
+historical > 90 d, or undated; `date_basis` says whether that date is the
+C2's own or only when the sample was seen.
+**Hunt eligibility**: moderate+ confidence, active/aging, not a shared-CDN
+edge (RDAP check). Shared hosting is eligible but flagged (co-tenants are
+leads); bulletproof hosting is flagged as a real signal.
+**Conflicts**: family names that disagree across sources are listed side by
+side, never merged. **Exports**: STIX 2.1 (malware, indicator, infrastructure
+`command-and-control`, relationships; `valid_until` = last seen + 30 d) and
+MISP (`ip-dst|port` / `domain` / `url` with first/last seen and an
+estimative-language tag; `to_ids` always off until validated).
+
+Plumbing: per-host rate limits (abuse.ch 1 s, Triage 2 s, VT 15 s), a 24 h
+SQLite response cache (`STATION_C2_CACHE`, `STATION_C2_CACHE_TTL`; keys are
+never cached), every call injectable and fail-soft (`skipped_sources` says why).
+
+> OPSEC: a hash lookup tells the provider you're interested in that hash. Don't
+> query hashes from sensitive internal incidents unless that's acceptable.
+
 ## Features
 
 - **One input, any IOC** — auto-detects IPv4, domain, URL, MD5/SHA1/SHA256.
@@ -116,6 +156,7 @@ ioc_enrich/
 ├── aggregate.py     # weighted scoring -> single verdict
 ├── report.py        # Markdown brief
 ├── agent/           # enrichment -> synthesized intel brief
+├── c2/              # hash -> C2: sources, cache/rate limit, scoring, STIX/MISP
 ├── detect/          # Sigma / YARA / Suricata generation
 └── cli.py
 ```
@@ -219,11 +260,11 @@ Keys are optional — the three keyless sources always run. Station loads keys
 from (highest priority first) real environment variables, then `$IOC_ENRICH_ENV`,
 then a project-local `.env`, then `~/.config/cti-ioc-enrichment/.env`. You can
 also list individual keys directly in the `env` block instead of using a file.
-Station publishes nine tools:
+Station publishes ten tools:
 
 | Tool | What it does |
 |---|---|
-| `triage` | **One call → one product**: enrich once and return summary, assessments, a brief (+ prompt pack), Sigma/YARA/Suricata detections, and a STIX 2.1 bundle (optionally a MISP event and P1–P4 CVE priorities) |
+| `triage` | **One call → one product**: enrich once and return summary, assessments, a brief (+ prompt pack), Sigma/YARA/Suricata detections, and a STIX 2.1 bundle (optionally a MISP event and P1–P4 CVE priorities); file hashes are also pivoted to their C2 |
 | `enrich_ioc` | Enrich one indicator → weighted verdict, 0–100 risk, per-source findings, pivot tags |
 | `enrich_batch` | Enrich many indicators at once, results in input order |
 | `generate_brief` | Produce a tactical threat brief + a portable, vendor-neutral prompt pack |
@@ -231,6 +272,7 @@ Station publishes nine tools:
 | `export_indicators` | Enrich and export as a STIX 2.1 bundle (Indicators + malware / intrusion-set / ATT&CK / CVE objects and relationships) or a MISP event — for OpenCTI / MISP / TAXII |
 | `prioritize_vulns` | Rank CVEs into P1–P4 action tiers (KEV → SSVC → EPSS → CVSS); uses VulnCheck KEV + NVD++ when a token is set, else CISA KEV + NIST NVD |
 | `explain_tracking` | Strip ad/click tracking parameters (utm_*, gclid, fbclid, …) from a URL and explain which platform each reports to |
+| `hash_to_c2` | File hash → the C2 its sample talks to, with per-source provenance, confidence, active/aging/historical status, conflicts and hunt seeds; optional STIX 2.1 / MISP export |
 | `list_sources` | Show configured sources, supported types, and the active LLM provider; `check=true` live-probes each key and flags invalid/expired ones |
 
 By design, `generate_brief` returns a deterministic brief **and** a `prompt_pack`
@@ -241,7 +283,7 @@ call a configured backend directly instead.)
 ## Testing
 
 ```bash
-python -m pytest        # 148 tests, all HTTP mocked (no keys or network needed)
+python -m pytest        # 185 tests, all HTTP mocked (no keys or network needed)
 ```
 
 CI runs the suite on Python 3.10–3.12 on every push.
@@ -258,6 +300,7 @@ CI runs the suite on Python 3.10–3.12 on every push.
 - [x] MCP server (Station) — expose the toolkit to any MCP client
 - [x] STIX 2.1 / MISP export for threat-intel platform interoperability
 - [x] Composite triage (one call → enrichment + brief + detections + STIX)
+- [x] Hash → C2 pivoting (MalwareBazaar, ThreatFox, Triage, VT relations)
 - [ ] Censys + passive-DNS sources
 
 ## Disclaimer

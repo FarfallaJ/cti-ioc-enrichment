@@ -48,8 +48,12 @@ def _detection_items(assessments) -> list[dict]:
 def triage(iocs: list[str], sources: Optional[list[str]] = None,
            use_llm: bool = False, tlp: str = "amber",
            author: str = "DG", title: Optional[str] = None,
-           include_misp: bool = False, prioritize_cves: bool = False) -> dict:
-    """Enrich `iocs` once and return the complete intelligence product."""
+           include_misp: bool = False, prioritize_cves: bool = False,
+           hash_c2: bool = True) -> dict:
+    """Enrich `iocs` once and return the complete intelligence product.
+
+    With hash_c2=True (default) every file hash (up to MAX_HASH_C2) is also
+    pivoted to the C2 its sample talks to (`hash_c2`, see ioc_enrich.c2)."""
     assessments = [a for a in enrich_bulk(iocs, sources=sources, workers=4)
                    if a is not None]
 
@@ -106,4 +110,25 @@ def triage(iocs: list[str], sources: Optional[list[str]] = None,
             product["vuln_priorities"] = prioritize(cves)
     if include_misp:
         product["misp"] = to_misp_event(assessments, info=title, tlp=tlp)
+    if hash_c2:
+        hashes = [a.ioc for a in assessments if a.ioc_type in _HASH_TYPES]
+        if hashes:
+            out = {}
+            for h in hashes[:MAX_HASH_C2]:
+                try:
+                    out[h] = _hash_to_c2(h)
+                except Exception as e:  # noqa: BLE001 - never break triage
+                    out[h] = {"hash": h, "error": f"{type(e).__name__}: {e}", "c2": []}
+            product["hash_c2"] = out
+            if len(hashes) > MAX_HASH_C2:
+                product["hash_c2_truncated"] = len(hashes) - MAX_HASH_C2
     return product
+
+
+_HASH_TYPES = {"md5", "sha1", "sha256"}
+MAX_HASH_C2 = 10
+
+
+def _hash_to_c2(h: str) -> dict:
+    from .c2 import hash_to_c2
+    return hash_to_c2(h)
