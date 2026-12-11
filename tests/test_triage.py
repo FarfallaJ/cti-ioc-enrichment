@@ -17,7 +17,7 @@ def _assess():
 
 def test_triage_returns_full_product(monkeypatch):
     monkeypatch.setattr(T, "enrich_bulk",
-                        lambda iocs, sources=None, workers=4: [_assess()])
+                        lambda iocs, sources=None, workers=4, **k: [_assess()])
     out = T.triage(["193.36.119.48"])
     # all five parts present
     assert set(out) >= {"summary", "assessments", "brief", "detections", "stix"}
@@ -33,7 +33,7 @@ def test_triage_returns_full_product(monkeypatch):
 
 def test_triage_typed_attribution_flows_to_stix(monkeypatch):
     monkeypatch.setattr(T, "enrich_bulk",
-                        lambda iocs, sources=None, workers=4: [_assess()])
+                        lambda iocs, sources=None, workers=4, **k: [_assess()])
     out = T.triage(["193.36.119.48"])
     types = {o["type"] for o in out["stix"]["objects"]}
     assert "malware" in types and "intrusion-set" in types
@@ -44,7 +44,7 @@ def test_triage_typed_attribution_flows_to_stix(monkeypatch):
 
 def test_triage_optional_misp(monkeypatch):
     monkeypatch.setattr(T, "enrich_bulk",
-                        lambda iocs, sources=None, workers=4: [_assess()])
+                        lambda iocs, sources=None, workers=4, **k: [_assess()])
     out = T.triage(["193.36.119.48"], include_misp=True)
     assert "misp" in out and "Event" in out["misp"]
     assert "misp" not in T.triage(["193.36.119.48"])
@@ -53,7 +53,7 @@ def test_triage_optional_misp(monkeypatch):
 def test_mcp_triage_helper(monkeypatch):
     import ioc_enrich.mcp_server as station
     monkeypatch.setattr("ioc_enrich.triage.enrich_bulk",
-                        lambda iocs, sources=None, workers=4: [_assess()])
+                        lambda iocs, sources=None, workers=4, **k: [_assess()])
     out = station._triage(["193.36.119.48"])
     assert "brief" in out and "detections" in out and out["stix"]["type"] == "bundle"
 

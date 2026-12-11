@@ -59,24 +59,25 @@ def read_iocs(path: str) -> list[str]:
     return out
 
 
-def _safe_enrich(ioc: str, sources):
+def _safe_enrich(ioc: str, sources, ledger=None):
     try:
-        return enrich(ioc, sources)
+        return enrich(ioc, sources, ledger=ledger) if ledger is not None else enrich(ioc, sources)
     except ValueError:
         return None  # unrecognized IOC type
 
 
-def enrich_bulk(iocs, sources=None, workers=1, progress=None):
-    """Return assessments in input order; None for any unrecognized indicator."""
+def enrich_bulk(iocs, sources=None, workers=1, progress=None, ledger=None):
+    """Return assessments in input order; None for any unrecognized indicator.
+    ledger: optional quota.QuotaLedger shared by every lookup in the batch."""
     results: dict[str, object] = {}
     if workers <= 1:
         for i, ioc in enumerate(iocs, 1):
-            results[ioc] = _safe_enrich(ioc, sources)
+            results[ioc] = _safe_enrich(ioc, sources, ledger)
             if progress:
                 progress(i, len(iocs), ioc)
     else:
         with ThreadPoolExecutor(max_workers=workers) as pool:
-            futs = {pool.submit(_safe_enrich, ioc, sources): ioc for ioc in iocs}
+            futs = {pool.submit(_safe_enrich, ioc, sources, ledger): ioc for ioc in iocs}
             for i, fut in enumerate(as_completed(futs), 1):
                 results[futs[fut]] = fut.result()
                 if progress:

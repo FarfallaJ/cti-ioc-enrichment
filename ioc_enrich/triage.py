@@ -49,12 +49,20 @@ def triage(iocs: list[str], sources: Optional[list[str]] = None,
            use_llm: bool = False, tlp: str = "amber",
            author: str = "DG", title: Optional[str] = None,
            include_misp: bool = False, prioritize_cves: bool = False,
-           hash_c2: bool = True) -> dict:
+           hash_c2: bool = True, ledger=None) -> dict:
     """Enrich `iocs` once and return the complete intelligence product.
 
     With hash_c2=True (default) every file hash (up to MAX_HASH_C2) is also
-    pivoted to the C2 its sample talks to (`hash_c2`, see ioc_enrich.c2)."""
-    assessments = [a for a in enrich_bulk(iocs, sources=sources, workers=4)
+    pivoted to the C2 its sample talks to (`hash_c2`, see ioc_enrich.c2).
+
+    Every metered lookup draws on a per-run quota ledger (budgets from
+    STATION_BUDGET_<SOURCE>); pass `ledger` to share one across a larger run.
+    The product's `quota` block reports usage and any `skipped_sources`."""
+    if ledger is None:
+        from .quota import new_ledger
+        ledger = new_ledger()
+    assessments = [a for a in enrich_bulk(iocs, sources=sources, workers=4,
+                                          ledger=ledger)
                    if a is not None]
 
     brief = brief_from_assessments(assessments, title=title, synthesize_llm=use_llm)
@@ -122,6 +130,7 @@ def triage(iocs: list[str], sources: Optional[list[str]] = None,
             product["hash_c2"] = out
             if len(hashes) > MAX_HASH_C2:
                 product["hash_c2_truncated"] = len(hashes) - MAX_HASH_C2
+    product["quota"] = ledger.to_dict()
     return product
 
 

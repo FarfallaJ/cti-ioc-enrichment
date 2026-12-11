@@ -43,6 +43,7 @@ class Assessment:
     # Kept last so positional construction stays compatible.
     cleaned_ioc: str = ""   # for URLs: the tracking-stripped URL actually queried
     hosting: str = ""       # e.g. "shared-cdn:Cloudflare" — infra not attributable
+    skipped_sources: list[str] = field(default_factory=list)  # quota-skipped
 
     def to_dict(self) -> dict[str, Any]:
         d = {
@@ -57,6 +58,8 @@ class Assessment:
             "generated": self.generated,
             "sources": [s.to_dict() for s in self.sources],
         }
+        if self.skipped_sources:
+            d["skipped_sources"] = list(self.skipped_sources)
         decay = decay_block(self.ioc_type, self.risk_score, self.sources)
         if decay:
             d["decay"] = decay

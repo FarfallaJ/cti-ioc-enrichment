@@ -84,6 +84,26 @@ Full samples — the agent's tactical brief and generated detection rules — ar
 The three keyless sources always run. Each IOC is routed only to the sources
 that support its type, so a hash lookup never wastes a call on an IP-only feed.
 
+## Quota budgets
+
+Every metered lookup draws on a per-run ledger (`ioc_enrich/quota.py`). One
+triage, Gray Fox hunt or Oxcart investigation shares one ledger; when a source's
+budget is spent the source is skipped and listed in `skipped_sources`, never
+failed silently. `triage` returns a `quota` block, e.g.
+`greynoise 4/25 · virustotal 6/60`.
+
+| Setting | Default | |
+|---|---|---|
+| `STATION_BUDGET_VIRUSTOTAL` | 60 | lookups per run |
+| `STATION_BUDGET_GREYNOISE` | 25 | |
+| `STATION_BUDGET_SHODAN` | 60 | host lookups (Gray Fox query credits are capped separately) |
+| `STATION_BUDGET_URLSCAN` | 60 | |
+| `STATION_BUDGET_ABUSEIPDB` / `_OTX` / `_ABUSECH` | 100 | |
+| `STATION_SCARCE_SOURCES` | `virustotal,greynoise,shodan,urlscan` | used only on top cluster nodes |
+
+`0` disables a source for the run; `unlimited` removes the cap. InternetDB,
+RDAP and crt.sh are keyless and not metered.
+
 ## Hash to C2
 
 `hash_to_c2` turns a file hash (MD5/SHA1/SHA256) into the command-and-control
@@ -283,7 +303,7 @@ call a configured backend directly instead.)
 ## Testing
 
 ```bash
-python -m pytest        # 187 tests, all HTTP mocked (no keys or network needed)
+python -m pytest        # 195 tests, all HTTP mocked (no keys or network needed)
 ```
 
 CI runs the suite on Python 3.10–3.12 on every push.
