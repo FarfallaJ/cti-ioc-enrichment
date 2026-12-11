@@ -368,3 +368,20 @@ def test_error_strings_in_data_fail_soft():
     assert "unknown_auth_key" in res["sources"]["threatfox"]["note"]
     assert res["sources"]["malwarebazaar"]["status"] == "no_result"
     assert res["sources"]["virustotal"]["status"] == "no_result"
+
+
+def test_bazaar_layout_from_live_probe_without_config():
+    """Shape seen live on 2026-12-11: Triage entry with an empty malware_config,
+    nulls elsewhere. Family deduped case-insensitively; no C2; no crash."""
+    routes = _routes()
+    routes[("POST", "mb-api", "get_info")] = (200, {"query_status": "ok", "data": [{
+        "sha256_hash": SHA256, "signature": "ExampleBot", "first_seen": "2026-11-30 01:39:09",
+        "last_seen": None, "vendor_intel": {
+            "CERT-PL_MWDB": {"detection": None, "link": "https://mwdb.example/"},
+            "Intezer": {"verdict": "not_supported", "family_name": None},
+            "Triage": {"malware_family": "examplebot", "score": "10", "tags": ["family:examplebot"],
+                       "signatures": [], "malware_config": []},
+            "Spamhaus_HBL": [{"detection": "suspicious"}]}}]})
+    res, _ = _run(routes=routes, sources=["malwarebazaar"])
+    assert res["c2"] == [] and res["sources"]["malwarebazaar"]["families"] == ["ExampleBot"]
+    assert res["sample"]["last_seen"] == "2026-11-30T01:39:09Z"

@@ -93,7 +93,7 @@ def threatfox(h: str, htype: str, http: Http, key: Optional[str]) -> SourceRepor
 # --------------------------------------------------------------------------- #
 _C2_KEY = re.compile(r"^(c2|c2s|c2_?servers?|cncs?|cnc_?servers?|command_and_control)$", re.I)
 _CONFIG_HINT = re.compile(r"config|extract", re.I)
-_FAMILY_KEYS = ("malware_family", "family", "malware", "verdict_family")
+_FAMILY_KEYS = ("malware_family", "family", "family_name", "malware", "verdict_family")
 _MAX_DEPTH = 6
 
 
@@ -160,7 +160,7 @@ def malwarebazaar(h: str, htype: str, http: Http, key: Optional[str]) -> SourceR
     vi = info.get("vendor_intel") if isinstance(info.get("vendor_intel"), dict) else {}
     for vendor, blob in vi.items():
         vfam = _vendor_family(blob)
-        if vfam and vfam not in rep.families:
+        if vfam and vfam.lower() not in {f.lower() for f in rep.families}:
             rep.families.append(vfam)
         for path, c2 in _walk_c2(blob):
             method = METHOD_CONFIG if _CONFIG_HINT.search(path) or \

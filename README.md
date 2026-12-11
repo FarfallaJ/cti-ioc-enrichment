@@ -283,7 +283,7 @@ call a configured backend directly instead.)
 ## Testing
 
 ```bash
-python -m pytest        # 186 tests, all HTTP mocked (no keys or network needed)
+python -m pytest        # 187 tests, all HTTP mocked (no keys or network needed)
 ```
 
 CI runs the suite on Python 3.10–3.12 on every push.
